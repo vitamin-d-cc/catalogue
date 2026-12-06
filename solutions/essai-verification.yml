@@ -1,0 +1,14 @@
+id: essai-verification
+nom: Essai de vérification
+phrase: Fiche d'essai volontairement fausse, pour éprouver la CI. Ne pas fusionner.
+description: |
+  Fiche d'essai : la licence CC-BY-NC-4.0 doit être refusée.
+categorie: outils
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: CC-BY-NC-4.0
+code: https://github.com/systm-d/alertU
+plateformes:
+  - linux
+ajoutee_le: 2026-12-06
