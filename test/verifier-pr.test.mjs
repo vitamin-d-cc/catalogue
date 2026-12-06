@@ -46,10 +46,31 @@ describe('périmètre', () => {
       const { base, pr } = await depots();
       const constats = await verifier(base, pr, [fichier]);
       expect(regle(constats, 'perimetre')).toEqual([
-        expect.objectContaining({ fichier, statut: 'refuse', message: expect.stringContaining('outillage') }),
+        expect.objectContaining({
+          fichier,
+          statut: 'refuse',
+          message: 'L’outillage du dépôt ne se modifie pas par une proposition : ouvrir une issue.',
+        }),
       ]);
     },
   );
+
+  it.each(['kdelfour', 'KDelfour'])('PR de %s : outillage modifié par Kevin, ok', async (login) => {
+    const { base, pr } = await depots();
+    const constats = await verifier(base, pr, ['package.json', 'src/verifier.mjs'], login);
+    expect(regle(constats, 'perimetre')).toEqual([
+      expect.objectContaining({ fichier: 'package.json', statut: 'ok', message: 'Outillage modifié par Kevin.' }),
+      expect.objectContaining({ fichier: 'src/verifier.mjs', statut: 'ok', message: 'Outillage modifié par Kevin.' }),
+    ]);
+    expect(refus(constats)).toEqual([]);
+  });
+
+  it('PR de kdelfour : un lien symbolique reste refusé', async () => {
+    const { base, pr } = await depots();
+    await symlink('/etc/passwd', path.join(pr, 'lien'));
+    const constats = await verifier(base, pr, ['lien'], 'kdelfour');
+    expect(refus(constats)).toEqual([expect.objectContaining({ fichier: 'lien', message: expect.stringContaining('lien symbolique') })]);
+  });
 
   it('solutions/, contributeurs/ et medias/ sont dans le périmètre', async () => {
     const { base, pr } = await depots();
@@ -268,6 +289,16 @@ describe('bin/verifier-pr.mjs', () => {
     const rapport = await readFile(sortie, 'utf8');
     expect(rapport).toContain('`package.json`');
     expect(rapport).not.toContain('`contributeurs/bob.yml`');
+  });
+
+  it('neutralise le texte non fiable écrit dans le journal (commandes de workflow)', async () => {
+    const { args } = await preparer('::error::faux\0a\rb%c\n::warning::d\0');
+    const { code, stderr } = await lancer(args);
+    expect(code).toBe(1);
+    expect(stderr.split(/\r?\n/).filter((l) => l.startsWith('::'))).toEqual([]);
+    expect(stderr).not.toMatch(/\r/);
+    expect(stderr).toContain('a%0Db%25c%0A::warning::d');
+    expect(stderr).toContain('::error::faux');
   });
 
   it('sort en 2 quand un argument manque', async () => {

@@ -13,7 +13,7 @@ const REDIRECTIONS_MAX = 3;
 const fichierDe = (fiche) => `solutions/${fiche.id}.yml`;
 const memeLogin = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
-function estKevin(auteurPr) {
+export function estKevin(auteurPr) {
   return auteurPr.forge === KEVIN.forge && memeLogin(auteurPr.login, KEVIN.login);
 }
 
