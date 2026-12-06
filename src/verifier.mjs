@@ -1,10 +1,13 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import ipaddr from 'ipaddr.js';
+import { Agent } from 'undici';
 import { constat } from './constat.mjs';
 import { jugerLicence } from './licences.mjs';
 
 const KEVIN = { forge: 'github', login: 'kdelfour' };
 const DELAI_LIEN_MS = 8000;
+const DELAI_TOTAL_LIEN_MS = 20000;
 const REDIRECTIONS_MAX = 3;
 
 const fichierDe = (fiche) => `solutions/${fiche.id}.yml`;
@@ -53,8 +56,13 @@ async function verifierLicence(fiche, { forge }) {
   if (termes(fiche.licence).some((t) => famille(t) === famille(lueModerne))) {
     return constat(fichier, 'licence', 'ok', `Licence confirmée par le dépôt. ${jugement.message}`);
   }
-  if (jugerLicence(lueModerne, fiche.nature).statut === 'refuse') {
+  const refusee = (nature) => jugerLicence(lueModerne, nature).statut === 'refuse';
+  // Une œuvre dont le dépôt est sous une licence de code acceptable : à juger ; refusée sous les deux natures : refuse.
+  if (refusee(fiche.nature) && (fiche.nature === 'logiciel' || refusee('logiciel'))) {
     return constat(fichier, 'licence', 'refuse', `Le dépôt est sous ${lue.valeur}, qui n’est pas libre au sens du catalogue.`);
+  }
+  if (refusee(fiche.nature)) {
+    return constat(fichier, 'licence', 'a_juger', `Le dépôt est sous ${lue.valeur}, une licence de code : vérifier la licence de l’œuvre elle-même.`);
   }
   return constat(fichier, 'licence', 'a_juger', `Licence déclarée ${fiche.licence}, le dépôt dit ${lue.valeur}.`);
 }
@@ -86,43 +94,37 @@ function verifierIdentiteModifiee(fiche, avant, { contributeursAvant, auteurPr }
 
 class LienRefuse extends Error {}
 
-/** Réseaux non publics : boucle, privé, lien-local, CGNAT, non spécifié, multicast, réservé. */
-function ipv4NonPublique([a, b]) {
-  return (
-    a === 0 || a === 10 || a === 127 || a >= 224 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
-  );
+/** Plages que ipaddr.js ne classe pas toujours hors unicast : refusées explicitement. */
+const PLAGES_REFUSEES = ['64:ff9b::/96', '64:ff9b:1::/48', '2002::/16', '2001::/32'].map((c) => ipaddr.parseCIDR(c));
+
+/** Une adresse n'est publique que si elle est unicast, une fois l'IPv4 mappée dépliée. */
+function adressePublique(adresse) {
+  if (!ipaddr.isValid(adresse)) return false;
+  const a = ipaddr.process(adresse);
+  if (a.kind() === 'ipv6' && PLAGES_REFUSEES.some(([plage, bits]) => a.match(plage, bits))) return false;
+  return a.range() === 'unicast';
 }
 
-function groupesIpv6(adresse) {
-  let texte = adresse.split('%')[0].toLowerCase();
-  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(texte);
-  if (v4) {
-    const [, a, b, c, d] = v4.map(Number);
-    texte = texte.replace(/\d+\.\d+\.\d+\.\d+$/, `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`);
-  }
-  const [tete, queue] = texte.split('::');
-  const debut = tete ? tete.split(':') : [];
-  const fin = queue === undefined ? [] : queue ? queue.split(':') : [];
-  const trous = queue === undefined ? 0 : 8 - debut.length - fin.length;
-  return [...debut, ...Array(trous).fill('0'), ...fin].map((g) => parseInt(g, 16));
+/**
+ * Fonction `lookup` pour undici (connect.lookup) : la connexion n'utilise que des adresses
+ * publiques, celles-là mêmes qui ont été filtrées, ce qui exclut le DNS rebinding.
+ */
+export function creerLookupPublic(resoudre = (hote) => lookup(hote, { all: true })) {
+  return (hote, options, rappel) => {
+    if (typeof options === 'function') [options, rappel] = [{}, options];
+    resoudre(hote).then(
+      (liste) => {
+        const publiques = liste.filter((a) => adressePublique(a.address));
+        if (publiques.length === 0) return rappel(new Error(`${hote} : adresse non publique`));
+        return options.all ? rappel(null, publiques) : rappel(null, publiques[0].address, publiques[0].family);
+      },
+      (e) => rappel(e),
+    );
+  };
 }
 
-function adresseNonPublique(adresse) {
-  const famille = isIP(adresse);
-  if (famille === 4) return ipv4NonPublique(adresse.split('.').map(Number));
-  if (famille !== 6) return true;
-  const g = groupesIpv6(adresse);
-  const v4 = [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255];
-  if (g.slice(0, 5).every((x) => x === 0) && (g[5] === 0xffff || g[5] === 0)) {
-    // :: , ::1, IPv4 mappée (::ffff:a.b.c.d) ou compatible (::a.b.c.d)
-    return g[5] === 0xffff ? ipv4NonPublique(v4) : g[6] === 0 && g[7] <= 1 ? true : ipv4NonPublique(v4);
-  }
-  return (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xff00) === 0xff00;
-}
+let agentParDefaut;
+const dispatcheurParDefaut = () => (agentParDefaut ??= new Agent({ connect: { lookup: creerLookupPublic() } }));
 
 async function verifierPublic(url, resoudre) {
   if (url.protocol !== 'https:') throw new LienRefuse('seul https est accepté');
@@ -136,15 +138,16 @@ async function verifierPublic(url, resoudre) {
       throw new LienRefuse('adresse introuvable');
     }
   }
-  if (adresses.length === 0 || adresses.some((a) => adresseNonPublique(a.address))) {
+  if (adresses.length === 0 || adresses.some((a) => !adressePublique(a.address))) {
     throw new LienRefuse('adresse non publique');
   }
 }
 
 /** Requête sans suivre de redirection automatique ; HEAD puis GET si HEAD est refusé. */
-async function requete(url, chercher) {
+async function requete(url, chercher, dispatcher, signalTotal) {
   const demander = async (method) => {
-    const reponse = await chercher(url.href, { method, redirect: 'manual', signal: AbortSignal.timeout(DELAI_LIEN_MS) });
+    const signal = AbortSignal.any([signalTotal, AbortSignal.timeout(DELAI_LIEN_MS)]);
+    const reponse = await chercher(url.href, { method, redirect: 'manual', signal, dispatcher });
     await reponse.body?.cancel?.().catch(() => {});
     return reponse;
   };
@@ -153,7 +156,7 @@ async function requete(url, chercher) {
 }
 
 /** Statut final d'un lien, redirections revérifiées une à une. */
-async function atteindre(adresse, chercher, resoudre) {
+async function atteindre(adresse, { chercher, resoudre, dispatcher, signalTotal }) {
   let url;
   try {
     url = new URL(adresse);
@@ -161,8 +164,9 @@ async function atteindre(adresse, chercher, resoudre) {
     throw new LienRefuse('adresse invalide');
   }
   for (let saut = 0; saut <= REDIRECTIONS_MAX; saut++) {
+    signalTotal.throwIfAborted();
     await verifierPublic(url, resoudre);
-    const reponse = await requete(url, chercher);
+    const reponse = await requete(url, chercher, dispatcher, signalTotal);
     const cible = reponse.status >= 300 && reponse.status < 400 ? reponse.headers?.get?.('location') : null;
     if (!cible) return reponse.status;
     try {
@@ -174,15 +178,16 @@ async function atteindre(adresse, chercher, resoudre) {
   throw new LienRefuse(`plus de ${REDIRECTIONS_MAX} redirections`);
 }
 
-async function verifierLien(fichier, nom, url, { fetch: chercher, resoudre = (h) => lookup(h, { all: true }) }) {
+async function verifierLien(fichier, nom, url, contexte) {
+  const { fetch: chercher, resoudre = (h) => lookup(h, { all: true }), dispatcher = dispatcheurParDefaut(), delaiTotalMs = DELAI_TOTAL_LIEN_MS } = contexte;
   const aJuger = (raison) => constat(fichier, 'liens', 'a_juger', `Lien « ${nom} » (${url}) : ${raison}.`);
   try {
-    const statut = await atteindre(url, chercher, resoudre);
+    const statut = await atteindre(url, { chercher, resoudre, dispatcher, signalTotal: AbortSignal.timeout(delaiTotalMs) });
     if (statut >= 200 && statut < 300) return constat(fichier, 'liens', 'ok', `Lien « ${nom} » (${url}) : joignable.`);
     return aJuger(`HTTP ${statut}`);
   } catch (e) {
     if (e instanceof LienRefuse) return aJuger(e.message);
-    return aJuger(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? `délai dépassé (${DELAI_LIEN_MS} ms)` : 'ne répond pas');
+    return aJuger(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? `délai dépassé` : 'ne répond pas');
   }
 }
 
@@ -227,7 +232,7 @@ export function verifierRetrait(ficheAvant, { contributeursAvant, auteurPr }) {
  * avant : version de la branche de base (ou undefined) ; apres : version de la PR (ou undefined).
  */
 export function verifierContributeur(avant, apres, { auteurPr }) {
-  if (!auteurPr) return [];
+  if (!auteurPr || !(avant ?? apres)) return [];
   const fichier = `contributeurs/${(avant ?? apres).id}.yml`;
   if (!avant) return [constat(fichier, 'identite', 'ok', 'Nouvelle fiche contributeur.')];
   if (estKevin(auteurPr) || (avant.forge === auteurPr.forge && memeLogin(avant.identifiant, auteurPr.login))) {

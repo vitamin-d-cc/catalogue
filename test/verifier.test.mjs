@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { verifierContributeur, verifierRetrait, verifierSolution } from '../src/verifier.mjs';
+import { Agent } from 'undici';
+import { creerLookupPublic, verifierContributeur, verifierRetrait, verifierSolution } from '../src/verifier.mjs';
 
 const ok = (valeur) => ({ ok: true, valeur });
 const echec = (raison) => ({ ok: false, raison });
@@ -20,9 +21,10 @@ const contributeurs = new Map([
 function contexte({ forge = {}, ...reste } = {}) {
   const client = { type: 'github', licence: async () => ok('MIT'), estMainteneur: async () => ok(true), ...forge };
   const fabrique = vi.fn(() => client);
-  return { contributeurs, contributeursAvant: contributeurs, forge: fabrique, verifierLiens: false, fetch: vi.fn(), resoudre: publique, ...reste };
+  return { contributeurs, contributeursAvant: contributeurs, forge: fabrique, verifierLiens: false, fetch: vi.fn(), resoudre: publique, dispatcher: dispatcheur, ...reste };
 }
 
+const dispatcheur = { factice: true };
 const publique = async () => [{ address: '93.184.216.34', family: 4 }];
 const regle = (constats, nom) => constats.filter((c) => c.regle === nom);
 
@@ -61,6 +63,16 @@ describe('licence', () => {
     const [c] = await verifierSolution(fiche(), contexte({ forge: { licence: async () => ok('CC-BY-NC-4.0') } }));
     expect(c.statut).toBe('refuse');
     expect(c.message).toContain('est sous CC-BY-NC-4.0, qui n’est pas libre au sens du catalogue');
+  });
+  const oeuvre = (extra = {}) => fiche({ nature: 'oeuvre', licence: 'CC-BY-4.0', plateformes: undefined, formats: ['pdf'], ...extra });
+  it('œuvre déclarée CC-BY-4.0, dépôt sous MIT : a_juger', async () => {
+    const [c] = await verifierSolution(oeuvre(), contexte({ forge: { licence: async () => ok('MIT') } }));
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('est sous MIT, une licence de code : vérifier la licence de l’œuvre elle-même');
+  });
+  it.each(['CC-BY-NC-4.0', 'CC-BY-ND-4.0', 'LicenseRef-proprietaire'])('œuvre, dépôt sous %s : refuse', async (lue) => {
+    const [c] = await verifierSolution(oeuvre(), contexte({ forge: { licence: async () => ok(lue) } }));
+    expect(c.statut).toBe('refuse');
   });
   it('le message ok ne se répète pas', async () => {
     const [c] = await verifierSolution(fiche(), contexte());
@@ -196,6 +208,7 @@ describe('verifierContributeur', () => {
   });
   it('supprimé par un tiers : a_juger', () => expect(verifierContributeur(alice, undefined, ctx('mallory'))[0].statut).toBe('a_juger'));
   it('sans auteurPr : aucun constat', () => expect(verifierContributeur(alice, mallory, contexte())).toEqual([]));
+  it('ni avant ni après : aucun constat', () => expect(verifierContributeur(undefined, undefined, ctx('alice'))).toEqual([]));
 });
 
 describe('verifierRetrait', () => {
@@ -274,7 +287,9 @@ describe('liens : protection contre les requêtes vers le réseau interne', () =
   });
   it.each([
     '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1',
-    '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fc00::1', 'fd12::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1',
+    '0.0.0.0', '224.0.0.1', '255.255.255.255', '240.0.0.1', '198.18.0.1', '192.0.2.1',
+    '64:ff9b::7f00:1', '64:ff9b::808:808', '64:ff9b:1::1', '2002:7f00:1::', '2002:808:808::', '2001:0:4136:e378:8000:63bf:3fff:fdd2',
+    '::ffff:c0a8:1', '::ffff:192.168.0.1', '::ffff:0:127.0.0.1', '::1', '::', 'fe80::1', 'fc00::1', 'fd12::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1',
   ])('adresse %s : a_juger sans requête', async (address) => {
     const chercher = vi.fn();
     const [c] = regle(await lancer(chercher, async () => [{ address, family: address.includes(':') ? 6 : 4 }]), 'liens');
@@ -282,20 +297,45 @@ describe('liens : protection contre les requêtes vers le réseau interne', () =
     expect(c.message).toContain('adresse non publique');
     expect(chercher).not.toHaveBeenCalled();
   });
+  it.each(['8.8.8.8', '2606:4700:4700::1111', '::ffff:8.8.8.8'])('adresse publique %s : requête faite', async (address) => {
+    const chercher = vi.fn(async () => reponse(200));
+    const [c] = regle(await lancer(chercher, async () => [{ address, family: address.includes(':') ? 6 : 4 }]), 'liens');
+    expect(c.statut).toBe('ok');
+  });
   it('une seule adresse non publique parmi plusieurs suffit', async () => {
     const chercher = vi.fn();
     const [c] = regle(await lancer(chercher, async () => [{ address: '93.184.216.34', family: 4 }, { address: '10.0.0.1', family: 4 }]), 'liens');
     expect(c.statut).toBe('a_juger');
+    expect(chercher).not.toHaveBeenCalled();
   });
   it('résolution en échec : a_juger', async () => {
-    const [c] = regle(await lancer(vi.fn(), async () => { throw new Error('ENOTFOUND'); }), 'liens');
+    const chercher = vi.fn();
+    const [c] = regle(await lancer(chercher, async () => { throw new Error('ENOTFOUND'); }), 'liens');
     expect(c.statut).toBe('a_juger');
+    expect(chercher).not.toHaveBeenCalled();
   });
   it('adresse IP littérale privée : a_juger', async () => {
     const chercher = vi.fn();
     const [c] = regle(await lancer(chercher, publique, { ...f, liens: { site: 'https://127.0.0.1/' } }), 'liens');
     expect(c.statut).toBe('a_juger');
     expect(chercher).not.toHaveBeenCalled();
+  });
+  it('le dispatcher épinglé est transmis à fetch', async () => {
+    const chercher = vi.fn(async () => reponse(200));
+    await lancer(chercher);
+    expect(chercher.mock.calls[0][1].dispatcher).toBe(dispatcheur);
+  });
+  it('délai global par lien, redirections comprises', async () => {
+    let n = 0;
+    const chercher = vi.fn(async (url, o) => {
+      await new Promise((r) => setTimeout(r, 25));
+      o.signal.throwIfAborted();
+      return reponse(302, `https://exemple.example.org/${++n}`);
+    });
+    const [c] = regle(await verifierSolution(f, contexte({ verifierLiens: true, fetch: chercher, delaiTotalMs: 40 })), 'liens');
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('délai dépassé');
+    expect(chercher.mock.calls.length).toBeLessThan(4);
   });
   it('redirections non suivies automatiquement', async () => {
     const chercher = vi.fn(async () => reponse(200));
@@ -326,5 +366,37 @@ describe('liens : protection contre les requêtes vers le réseau interne', () =
     const [c] = regle(await lancer(chercher), 'liens');
     expect(c.statut).toBe('a_juger');
     expect(chercher).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('résolution épinglée (connect.lookup)', () => {
+  const lister = (adresses) => async () => adresses;
+  const appeler = (lookup, options = {}) => new Promise((resolve) => lookup('hote.example.org', options, (...a) => resolve(a)));
+
+  it('ne garde que les adresses publiques', async () => {
+    const lookup = creerLookupPublic(lister([{ address: '10.0.0.1', family: 4 }, { address: '8.8.8.8', family: 4 }]));
+    const [err, liste] = await appeler(lookup, { all: true });
+    expect(err).toBeNull();
+    expect(liste).toEqual([{ address: '8.8.8.8', family: 4 }]);
+  });
+  it('forme sans all : une adresse et sa famille', async () => {
+    const lookup = creerLookupPublic(lister([{ address: '8.8.8.8', family: 4 }]));
+    expect(await appeler(lookup)).toEqual([null, '8.8.8.8', 4]);
+  });
+  it('échoue si aucune adresse n’est publique', async () => {
+    const lookup = creerLookupPublic(lister([{ address: '127.0.0.1', family: 4 }, { address: '::ffff:10.0.0.1', family: 6 }]));
+    const [err] = await appeler(lookup, { all: true });
+    expect(err.message).toContain('adresse non publique');
+  });
+  it('échoue si la résolution échoue', async () => {
+    const lookup = creerLookupPublic(async () => { throw new Error('ENOTFOUND'); });
+    const [err] = await appeler(lookup, { all: true });
+    expect(err).toBeInstanceOf(Error);
+  });
+  it('le dispatcher par défaut est un Agent undici', async () => {
+    const chercher = vi.fn(async () => new Response(null, { status: 200 }));
+    const { dispatcher, ...sansDispatcher } = contexte({ verifierLiens: true, fetch: chercher });
+    await verifierSolution(fiche({ code: undefined, nature: 'oeuvre', licence: 'CC0-1.0', plateformes: undefined, formats: ['pdf'], liens: { site: 'https://exemple.example.org/' } }), sansDispatcher);
+    expect(chercher.mock.calls[0][1].dispatcher).toBeInstanceOf(Agent);
   });
 });
