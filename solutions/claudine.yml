@@ -1,0 +1,27 @@
+id: claudine
+nom: Claudine
+phrase: "Un outil en terminal pour gérer les données locales de Claude Code : sessions, mémoire, configuration, extensions."
+description: |
+  Claudine est un outil Rust, en TUI et en CLI, pour naviguer dans les données locales de Claude Code stockées dans `~/.claude` et les gérer : sessions, mémoire (`CLAUDE.md`), configuration (`settings.json`) et extensions (hooks, plugins, serveurs MCP).
+
+  - Une interface en cinq onglets (Projets, Mémoire, Config, Extensions, Usage), entièrement au clavier.
+  - Plusieurs installations côte à côte (`~/.claude`, `~/.claude-perso`…).
+  - Recherche dans le contenu des sessions et transcription lisible.
+  - Corbeille récupérable pour les sessions et les projets.
+  - Export et import en archive `.tar.gz`, sans les secrets.
+  - Statistiques d’usage : tokens consommés et estimation du coût.
+categorie: outils
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: MIT OR Apache-2.0
+code: https://github.com/systm-d/claudine
+liens:
+  telechargement: https://github.com/systm-d/claudine/releases/latest
+  site: https://systm-d.github.io/claudine/
+plateformes:
+  - linux
+  - macos
+  - windows
+  - terminal
+ajoutee_le: 2026-12-06

@@ -1,0 +1,18 @@
+id: stoat-github-notify
+nom: Stoat GitHub Notify
+phrase: Une action GitHub légère qui publie les événements de CI, de release et de déploiement dans des salons Stoat.
+description: |
+  Stoat GitHub Notify envoie, depuis un workflow GitHub Actions, une notification lisible vers l’adresse d’un webhook Stoat : échec ou réussite de la CI, release publiée, déploiement, pull request, push ou message libre. C’est un simple notificateur de CI/CD, pas un robot qui tourne en permanence.
+
+  L’adresse du webhook se range dans les secrets GitHub ; l’action la masque dans les journaux avant d’envoyer la requête. Le mode `dry_run` permet d’essayer sans rien envoyer.
+categorie: outils
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: MIT
+code: https://github.com/systm-d/stoat_github_notify
+plateformes:
+  - linux
+  - macos
+  - windows
+ajoutee_le: 2026-12-06

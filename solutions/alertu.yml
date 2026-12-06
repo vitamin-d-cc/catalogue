@@ -1,0 +1,21 @@
+id: alertu
+nom: AlertU
+phrase: Une alarme façon voiture pour un ordinateur Linux, armée d’un clic sur une télécommande USB ou Bluetooth.
+description: |
+  AlertU réinvente sous Linux le vieil iAlertU du Mac : une télécommande HID bon marché, USB ou Bluetooth, devient la clé d’une alarme façon voiture. Un clic verrouille la session ; si quelqu’un touche au clavier ou à la souris pendant que l’alarme est armée, un compte à rebours démarre, puis une sirène retentit et la webcam prend une photo horodatée.
+
+  N’importe quel périphérique HID standard convient (télécommande de présentation, déclencheur photo Bluetooth, clavier de rechange) : rien n’est figé pour un modèle précis.
+
+  C’est un gadget personnel, pas un système antivol.
+categorie: outils
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: MIT
+code: https://github.com/systm-d/alertU
+liens:
+  telechargement: https://github.com/systm-d/alertU/releases/latest
+  site: https://systm-d.github.io/alertU/
+plateformes:
+  - linux
+ajoutee_le: 2026-12-06

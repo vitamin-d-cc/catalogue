@@ -1,0 +1,23 @@
+id: claude-pulse
+nom: Claude Pulse
+phrase: "Suivre en direct ses agents Claude Code depuis le bureau GNOME : activité, outils, erreurs et notifications."
+description: |
+  Claude Pulse se branche sur les événements du cycle de vie de Claude Code et affiche un tableau de bord en direct dans la barre supérieure de GNOME : nombre d’agents, graphe d’activité, usage des outils, erreurs et métriques de session.
+
+  - Treize types d’événements captés (agents, sessions, outils, erreurs, compactages, tâches…).
+  - Notifications de bureau configurables.
+  - Plusieurs profils : tous les dossiers `~/.claude*` sont détectés.
+  - Quatre thèmes visuels.
+
+  Nécessite GNOME Shell 45 à 49, la CLI Claude Code et `jq`.
+categorie: outils
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: MIT
+code: https://github.com/systm-d/claude-pulse
+liens:
+  telechargement: https://github.com/systm-d/claude-pulse/releases/latest
+plateformes:
+  - linux
+ajoutee_le: 2026-12-06

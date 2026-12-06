@@ -1,0 +1,12 @@
+# L'outillage du catalogue : toute modification passe par la relecture de Kevin.
+# Un fork peut modifier son propre verifier.yml et rendre le statut vert :
+# la revue des propriétaires de code est la vraie barrière.
+/.github/ @kdelfour
+/bin/ @kdelfour
+/src/ @kdelfour
+/schema/ @kdelfour
+/regles/ @kdelfour
+/scripts/ @kdelfour
+/test/ @kdelfour
+/package.json @kdelfour
+/pnpm-lock.yaml @kdelfour

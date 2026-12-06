@@ -1,0 +1,27 @@
+id: repolens
+nom: RepoLens
+phrase: Un outil en ligne de commande pour auditer un dépôt et le préparer aux standards de l’open source ou de l’entreprise.
+description: |
+  RepoLens audite l’hygiène et la configuration des dépôts GitHub et GitLab, puis transforme chaque constat en action relisible et applicable, pour amener un dépôt à un standard cohérent.
+
+  - Fichiers attendus (README, LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY) et validité de CODEOWNERS.
+  - Entrées recommandées pour `.gitignore` et `.gitattributes`.
+  - Réglages du dépôt, protection des branches, description et sujets.
+  - Un plan, puis l’application des corrections, avec un mode d’essai.
+  - Rapports en terminal, JSON, SARIF, Markdown ou HTML.
+
+  Ce n’est pas un détecteur de secrets ni de dépendances vulnérables.
+categorie: outils
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: MIT OR Apache-2.0
+code: https://github.com/systm-d/repolens
+liens:
+  telechargement: https://github.com/systm-d/repolens/releases/latest
+plateformes:
+  - linux
+  - macos
+  - windows
+  - terminal
+ajoutee_le: 2026-12-06

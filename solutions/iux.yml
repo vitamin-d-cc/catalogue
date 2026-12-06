@@ -1,0 +1,16 @@
+id: iux
+nom: IUX
+phrase: Un framework Flutter libre pour des interfaces Android où l’accessibilité est la contrainte de conception.
+description: |
+  IUX est un framework Flutter expérimental pour construire des interfaces mobiles, d’abord Android, plus accessibles, compréhensibles et cohérentes. Il fournit des fondations, des intentions sémantiques, des composants et des modèles d’interface ; ce n’est pas un système de design visuel.
+
+  Le projet en est à ses débuts et n’a pas encore de version candidate : aucune validation manuelle n’a été faite sur un appareil avec un lecteur d’écran, et chaque affirmation d’accessibilité repose sur des tests de widgets. Le README liste ce qui reste ouvert avant de bâtir dessus.
+categorie: outils
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: MIT
+code: https://github.com/systm-d/IUX
+plateformes:
+  - android
+ajoutee_le: 2026-12-06

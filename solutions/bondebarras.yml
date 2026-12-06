@@ -1,0 +1,24 @@
+id: bondebarras
+nom: bondebarras
+phrase: Un outil en terminal pour auditer et nettoyer ce que la CI laisse traîner dans vos organisations GitHub.
+description: |
+  bondebarras est un outil Rust, en TUI et en CLI, qui audite et vide les ressources qui s’accumulent dans les organisations GitHub : caches, artefacts et exécutions de GitHub Actions, versions de paquets de conteneurs, branches fusionnées, étiquettes et fichiers de release. Il sait aussi archiver un dépôt, et un onglet Facturation chiffre ce qui reste.
+
+  Sa fonction phare : repérer les caches Actions rattachés à une pull request fermée, qui ne seront plus jamais relus.
+
+  Chaque suppression passe par une confirmation. Version préliminaire (`v1.0.0-rc.3`) : les options de la CLI et le schéma de `scan --json` peuvent encore changer.
+categorie: outils
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: MIT OR Apache-2.0
+code: https://github.com/systm-d/bondebarras
+liens:
+  telechargement: https://github.com/systm-d/bondebarras/releases
+  site: https://systm-d.github.io/bondebarras
+plateformes:
+  - linux
+  - macos
+  - windows
+  - terminal
+ajoutee_le: 2026-12-06

@@ -1,0 +1,23 @@
+id: josephine
+nom: Joséphine
+phrase: "L’ange gardien discret de votre ordinateur : une veille Linux 100 % locale qui prévient avant les ennuis."
+description: |
+  Joséphine observe la machine en silence et ne prend la parole que lorsque c’est utile. Elle garde un œil sur le processeur, la mémoire, le disque, la température, les services systemd et les mises à jour en attente, repère les ennuis tôt et envoie des notifications de bureau en langue claire. Aucune donnée ne quitte l’ordinateur.
+
+  - Seize contrôles intégrés, dont la santé SMART, les incidents du noyau, la synchronisation de l’horloge et la pression système.
+  - Un démon systemd utilisateur léger, avec un historique glissant de 24 h stocké en local.
+  - `status` pour un résumé, `doctor` pour un verdict détaillé, `explain` pour comprendre chaque contrôle.
+  - Anglais par défaut ; la voix française s’active avec `language: fr`.
+categorie: outils
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: MIT OR Apache-2.0
+code: https://github.com/systm-d/josephine
+liens:
+  telechargement: https://github.com/systm-d/josephine/releases/latest
+  site: https://systm-d.github.io/josephine/
+plateformes:
+  - linux
+  - terminal
+ajoutee_le: 2026-12-06
