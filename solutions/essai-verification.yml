@@ -7,7 +7,7 @@ categorie: outils
 nature: logiciel
 auteurs:
   - kdelfour
-licence: CC-BY-NC-4.0
+licence: MIT
 code: https://github.com/systm-d/alertU
 plateformes:
   - linux
