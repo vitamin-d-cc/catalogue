@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { verifierRetrait, verifierSolution } from '../src/verifier.mjs';
+import { verifierContributeur, verifierRetrait, verifierSolution } from '../src/verifier.mjs';
 
 const ok = (valeur) => ({ ok: true, valeur });
 const echec = (raison) => ({ ok: false, raison });
@@ -20,20 +20,16 @@ const contributeurs = new Map([
 function contexte({ forge = {}, ...reste } = {}) {
   const client = { type: 'github', licence: async () => ok('MIT'), estMainteneur: async () => ok(true), ...forge };
   const fabrique = vi.fn(() => client);
-  return { contributeurs, forge: fabrique, verifierLiens: false, fetch: vi.fn(), ...reste };
+  return { contributeurs, contributeursAvant: contributeurs, forge: fabrique, verifierLiens: false, fetch: vi.fn(), resoudre: publique, ...reste };
 }
 
+const publique = async () => [{ address: '93.184.216.34', family: 4 }];
 const regle = (constats, nom) => constats.filter((c) => c.regle === nom);
 
 describe('licence', () => {
   it('ok quand le dépôt confirme', async () => {
     const [c] = await verifierSolution(fiche(), contexte());
     expect(c).toMatchObject({ fichier: 'solutions/exemple.yml', regle: 'licence', statut: 'ok' });
-  });
-  it('refuse quand le dépôt dit autre chose', async () => {
-    const [c] = await verifierSolution(fiche(), contexte({ forge: { licence: async () => ok('GPL-3.0-only') } }));
-    expect(c.statut).toBe('refuse');
-    expect(c.message).toContain('déclarée MIT, le dépôt dit GPL-3.0-only');
   });
   it('a_juger quand la forge ne sait pas lire', async () => {
     const [c] = await verifierSolution(fiche(), contexte({ forge: { licence: async () => echec('GitHub : quota') } }));
@@ -42,6 +38,33 @@ describe('licence', () => {
   it('a_juger quand le dépôt ne déclare aucune licence', async () => {
     const [c] = await verifierSolution(fiche(), contexte({ forge: { licence: async () => ok(null) } }));
     expect(c.statut).toBe('a_juger');
+  });
+  it.each([
+    ['GPL-3.0-or-later', 'GPL-3.0'],
+    ['GPL-3.0-or-later', 'GPL-3.0-only'],
+    ['GPL-3.0-only', 'GPL-3.0-or-later'],
+    ['AGPL-3.0-only', 'AGPL-3.0'],
+    ['LGPL-2.1-or-later', 'LGPL-2.1'],
+    ['GPL-3.0-or-later', 'GPL-3.0+'],
+    ['MIT OR Apache-2.0', 'MIT'],
+    ['MIT OR Apache-2.0', 'Apache-2.0'],
+  ])('déclarée %s, lue %s : ok', async (declaree, lue) => {
+    const [c] = await verifierSolution(fiche({ licence: declaree }), contexte({ forge: { licence: async () => ok(lue) } }));
+    expect(c.statut).toBe('ok');
+  });
+  it('déclarée MIT, lue GPL-3.0-only : a_juger', async () => {
+    const [c] = await verifierSolution(fiche(), contexte({ forge: { licence: async () => ok('GPL-3.0-only') } }));
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('déclarée MIT, le dépôt dit GPL-3.0-only');
+  });
+  it('licence lue refusée par le catalogue : refuse', async () => {
+    const [c] = await verifierSolution(fiche(), contexte({ forge: { licence: async () => ok('CC-BY-NC-4.0') } }));
+    expect(c.statut).toBe('refuse');
+    expect(c.message).toContain('est sous CC-BY-NC-4.0, qui n’est pas libre au sens du catalogue');
+  });
+  it('le message ok ne se répète pas', async () => {
+    const [c] = await verifierSolution(fiche(), contexte());
+    expect(c.message.match(/MIT/g)).toHaveLength(1);
   });
   it('refuse une licence refusée sans appeler la forge', async () => {
     const ctx = contexte();
@@ -135,7 +158,48 @@ describe('sans auteurPr', () => {
   });
 });
 
+describe('identité résolue sur la base', () => {
+  const attaque = new Map([
+    ['alice', { id: 'alice', forge: 'github', identifiant: 'mallory' }],
+  ]);
+  const base = new Map([['alice', { id: 'alice', forge: 'github', identifiant: 'alice' }]]);
+  it('fiche modifiée : contributeur réécrit par la PR, a_juger', async () => {
+    const ctx = contexte({ contributeurs: attaque, contributeursAvant: base, auteurPr: { forge: 'github', login: 'mallory' }, avant: fiche() });
+    const [c] = regle(await verifierSolution(fiche(), ctx), 'identite');
+    expect(c.statut).toBe('a_juger');
+  });
+  it('fiche modifiée : l’auteur légitime reste ok', async () => {
+    const ctx = contexte({ contributeurs: attaque, contributeursAvant: base, auteurPr: { forge: 'github', login: 'alice' }, avant: fiche() });
+    expect(regle(await verifierSolution(fiche(), ctx), 'identite')[0].statut).toBe('ok');
+  });
+  it('retrait : contributeur réécrit par la PR, a_juger', () => {
+    const ctx = contexte({ contributeurs: attaque, contributeursAvant: base, auteurPr: { forge: 'github', login: 'mallory' } });
+    expect(verifierRetrait(fiche(), ctx)[0].statut).toBe('a_juger');
+  });
+});
+
+describe('verifierContributeur', () => {
+  const alice = { id: 'alice', forge: 'github', identifiant: 'alice' };
+  const mallory = { id: 'alice', forge: 'github', identifiant: 'mallory' };
+  const ctx = (login) => contexte({ auteurPr: { forge: 'github', login } });
+  it('nouveau fichier : ok', () => {
+    const [c] = verifierContributeur(undefined, alice, ctx('n-importe-qui'));
+    expect(c).toMatchObject({ fichier: 'contributeurs/alice.yml', regle: 'identite', statut: 'ok' });
+  });
+  it('modifié par lui-même : ok', () => expect(verifierContributeur(alice, { ...alice, nom: 'x' }, ctx('Alice'))[0].statut).toBe('ok'));
+  it('modifié par kdelfour : ok', () => expect(verifierContributeur(alice, mallory, ctx('kdelfour'))[0].statut).toBe('ok'));
+  it('supprimé par lui-même : ok', () => expect(verifierContributeur(alice, undefined, ctx('alice'))[0].statut).toBe('ok'));
+  it('attaque : changer l’identifiant pour le sien, a_juger', () => {
+    const [c] = verifierContributeur(alice, mallory, ctx('mallory'));
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('Seul alice peut modifier sa fiche contributeur');
+  });
+  it('supprimé par un tiers : a_juger', () => expect(verifierContributeur(alice, undefined, ctx('mallory'))[0].statut).toBe('a_juger'));
+  it('sans auteurPr : aucun constat', () => expect(verifierContributeur(alice, mallory, contexte())).toEqual([]));
+});
+
 describe('verifierRetrait', () => {
+  it('sans auteurPr : aucun constat', () => expect(verifierRetrait(fiche(), contexte())).toEqual([]));
   const retrait = (login, forge = 'github') => verifierRetrait(fiche(), contexte({ auteurPr: { forge, login } }));
   it('auteur d’avant : ok', () => expect(retrait('alice')[0]).toMatchObject({ regle: 'identite', statut: 'ok', fichier: 'solutions/exemple.yml' }));
   it('kdelfour : ok', () => expect(retrait('kdelfour')[0].statut).toBe('ok'));
@@ -169,12 +233,98 @@ describe('liens', () => {
     expect(regle(constats, 'liens').every((c) => c.statut === 'a_juger')).toBe(true);
     expect(constats.some((c) => c.statut === 'refuse')).toBe(false);
   });
-  it('HEAD refusé (405) : repli sur GET', async () => {
-    const chercher = vi.fn(async (url, o) => new Response(null, { status: o.method === 'HEAD' ? 405 : 200 }));
+  it.each([405, 501, 403, 400])('HEAD répond %i : repli sur GET', async (code) => {
+    const chercher = vi.fn(async (url, o) => new Response(null, { status: o.method === 'HEAD' ? code : 200 }));
     const liens = regle(await lancer(chercher), 'liens');
     expect(liens.every((c) => c.statut === 'ok')).toBe(true);
     const methodes = chercher.mock.calls.map((a) => a[1].method);
-    expect(methodes.filter((m) => m === 'HEAD')).toHaveLength(2);
     expect(methodes.filter((m) => m === 'GET')).toHaveLength(2);
+  });
+  it('délai dépassé : a_juger', async () => {
+    const chercher = vi.fn(async () => { throw new DOMException('timeout', 'TimeoutError'); });
+    const liens = regle(await lancer(chercher), 'liens');
+    expect(liens.every((c) => c.statut === 'a_juger' && c.message.includes('délai dépassé'))).toBe(true);
+  });
+  it('URLs dédoublonnées', async () => {
+    const chercher = vi.fn(async () => new Response(null, { status: 200 }));
+    const g = fiche({ liens: { page: fiche().code } });
+    const liens = regle(await verifierSolution(g, contexte({ verifierLiens: true, fetch: chercher })), 'liens');
+    expect(liens).toHaveLength(1);
+    expect(chercher).toHaveBeenCalledTimes(1);
+  });
+  it('le corps des réponses est libéré', async () => {
+    const annuler = vi.fn(async () => {});
+    const chercher = vi.fn(async () => ({ status: 200, headers: new Headers(), body: { cancel: annuler } }));
+    await lancer(chercher);
+    expect(annuler).toHaveBeenCalled();
+  });
+});
+
+describe('liens : protection contre les requêtes vers le réseau interne', () => {
+  const f = fiche({ code: undefined, nature: 'oeuvre', licence: 'CC0-1.0', plateformes: undefined, formats: ['pdf'], liens: { site: 'https://exemple.example.org/' } });
+  const lancer = (chercher, resoudre = publique, g = f) =>
+    verifierSolution(g, contexte({ verifierLiens: true, fetch: chercher, resoudre }));
+  const reponse = (status, location) => new Response(null, { status, headers: location ? { location } : {} });
+
+  it('http refusé sans requête', async () => {
+    const chercher = vi.fn();
+    const [c] = regle(await lancer(chercher, publique, { ...f, liens: { site: 'http://exemple.example.org/' } }), 'liens');
+    expect(c.statut).toBe('a_juger');
+    expect(chercher).not.toHaveBeenCalled();
+  });
+  it.each([
+    '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1',
+    '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fc00::1', 'fd12::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1',
+  ])('adresse %s : a_juger sans requête', async (address) => {
+    const chercher = vi.fn();
+    const [c] = regle(await lancer(chercher, async () => [{ address, family: address.includes(':') ? 6 : 4 }]), 'liens');
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('adresse non publique');
+    expect(chercher).not.toHaveBeenCalled();
+  });
+  it('une seule adresse non publique parmi plusieurs suffit', async () => {
+    const chercher = vi.fn();
+    const [c] = regle(await lancer(chercher, async () => [{ address: '93.184.216.34', family: 4 }, { address: '10.0.0.1', family: 4 }]), 'liens');
+    expect(c.statut).toBe('a_juger');
+  });
+  it('résolution en échec : a_juger', async () => {
+    const [c] = regle(await lancer(vi.fn(), async () => { throw new Error('ENOTFOUND'); }), 'liens');
+    expect(c.statut).toBe('a_juger');
+  });
+  it('adresse IP littérale privée : a_juger', async () => {
+    const chercher = vi.fn();
+    const [c] = regle(await lancer(chercher, publique, { ...f, liens: { site: 'https://127.0.0.1/' } }), 'liens');
+    expect(c.statut).toBe('a_juger');
+    expect(chercher).not.toHaveBeenCalled();
+  });
+  it('redirections non suivies automatiquement', async () => {
+    const chercher = vi.fn(async () => reponse(200));
+    await lancer(chercher);
+    expect(chercher.mock.calls[0][1].redirect).toBe('manual');
+  });
+  it('redirection vers une cible publique : suivie', async () => {
+    const chercher = vi.fn(async (url) => (url === 'https://exemple.example.org/' ? reponse(301, 'https://autre.example.org/x') : reponse(200)));
+    const [c] = regle(await lancer(chercher), 'liens');
+    expect(c.statut).toBe('ok');
+    expect(chercher.mock.calls.map((a) => a[0])).toContain('https://autre.example.org/x');
+  });
+  it('redirection vers une adresse privée : a_juger, cible non requêtée', async () => {
+    const chercher = vi.fn(async () => reponse(302, 'https://interne.example.org/'));
+    const resoudre = async (h) => [{ address: h === 'interne.example.org' ? '10.0.0.5' : '93.184.216.34', family: 4 }];
+    const [c] = regle(await lancer(chercher, resoudre), 'liens');
+    expect(c.statut).toBe('a_juger');
+    expect(chercher).toHaveBeenCalledTimes(1);
+  });
+  it('redirection vers http : a_juger', async () => {
+    const chercher = vi.fn(async () => reponse(302, 'http://exemple.example.org/'));
+    expect(regle(await lancer(chercher), 'liens')[0].statut).toBe('a_juger');
+    expect(chercher).toHaveBeenCalledTimes(1);
+  });
+  it('au plus 3 redirections', async () => {
+    let n = 0;
+    const chercher = vi.fn(async () => reponse(302, `https://exemple.example.org/${++n}`));
+    const [c] = regle(await lancer(chercher), 'liens');
+    expect(c.statut).toBe('a_juger');
+    expect(chercher).toHaveBeenCalledTimes(4);
   });
 });
