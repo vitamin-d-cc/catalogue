@@ -1,0 +1,7 @@
+id: alice
+nom: Alice Exemple
+presentation: Développe des petits outils libres.
+forge: github
+identifiant: alice
+liens:
+  site: https://alice.example.org

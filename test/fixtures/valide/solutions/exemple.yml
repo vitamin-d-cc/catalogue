@@ -1,0 +1,24 @@
+id: exemple
+nom: Exemple
+phrase: Une application d'exemple, libre et sans pub.
+description: |
+  Description **Markdown** de l'exemple.
+categorie: applis
+nature: logiciel
+auteurs:
+  - alice
+licence: MIT
+code: https://github.com/alice/exemple
+liens:
+  site: https://exemple.example.org
+plateformes:
+  - linux
+  - web
+captures:
+  - capture-1.png
+icone: icone.png
+bon_a_savoir:
+  - sans-compte
+  - hors-ligne
+version: "1.0.0"
+ajoutee_le: 2026-12-06

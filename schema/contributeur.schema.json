@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "contributeur.schema.json",
+  "title": "Fiche contributeur",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "nom",
+    "forge",
+    "identifiant"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+    },
+    "nom": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "presentation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 140
+    },
+    "forge": {
+      "enum": [
+        "github",
+        "gitlab",
+        "codeberg",
+        "autre"
+      ]
+    },
+    "identifiant": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "liens": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "site": {
+          "type": "string",
+          "pattern": "^https://\\S+$",
+          "maxLength": 500
+        },
+        "forge": {
+          "type": "string",
+          "pattern": "^https://\\S+$",
+          "maxLength": 500
+        },
+        "autres": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https://\\S+$",
+            "maxLength": 500
+          }
+        }
+      }
+    }
+  }
+}

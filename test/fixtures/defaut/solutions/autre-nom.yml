@@ -1,0 +1,10 @@
+id: pas-le-meme
+nom: Autre
+phrase: Fiche dont l'id diffère du nom de fichier.
+description: Texte.
+categorie: applis
+nature: oeuvre
+auteurs: [fantome]
+licence: CC0-1.0
+formats: [pdf]
+ajoutee_le: 2026-12-06
