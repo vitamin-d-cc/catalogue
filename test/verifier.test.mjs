@@ -18,6 +18,7 @@ function fiche(extra = {}) {
 const contributeurs = new Map([
   ['alice', { id: 'alice', forge: 'github', identifiant: 'Alice' }],
   ['bob', { id: 'bob', forge: 'github', identifiant: 'bob' }],
+  ['kdelfour', { id: 'kdelfour', forge: 'github', identifiant: 'kdelfour' }],
 ]);
 
 function contexte({ forge = {}, ...reste } = {}) {
@@ -130,6 +131,20 @@ describe('identité, nouvelle fiche', () => {
     const [c] = await identite(f, contexte(pr('alice')));
     expect(c.statut).toBe('a_juger');
   });
+  it('un co-auteur listé autre que l’auteur de la PR : a_juger, co-auteur nommé', async () => {
+    const [c] = await identite(fiche({ auteurs: ['alice', 'bob'] }), contexte(pr('alice')));
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('co-auteur non confirmé : bob');
+  });
+  it('plusieurs co-auteurs non confirmés : tous nommés', async () => {
+    const [c] = await identite(fiche({ auteurs: ['bob', 'alice', 'kdelfour'] }), contexte(pr('alice')));
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('co-auteur non confirmé : bob, kdelfour');
+  });
+  it('kdelfour ouvre la PR : ses co-auteurs ne sont pas à confirmer', async () => {
+    const [c] = await identite(fiche({ auteurs: ['kdelfour', 'bob'] }), contexte(pr('kdelfour')));
+    expect(c.statut).toBe('ok');
+  });
 });
 
 describe('identité, fiche modifiée', () => {
@@ -161,6 +176,44 @@ describe('identité, fiche modifiée', () => {
   it('un auteur retiré par la PR elle-même compte encore', async () => {
     const [c] = await identite(fiche({ auteurs: ['bob'] }), contexte({ auteurPr: { forge: 'github', login: 'alice' } }));
     expect(c.statut).toBe('ok');
+  });
+
+  describe('code changé', () => {
+    const nouveau = 'https://github.com/alice/autre';
+    const alice = { auteurPr: { forge: 'github', login: 'alice' } };
+    it('mainteneur du nouveau dépôt : ok, vérifié sur le nouveau dépôt', async () => {
+      const estMainteneur = vi.fn(async () => ok(true));
+      const ctx = contexte({ ...alice, forge: { estMainteneur } });
+      const [c] = await identite(fiche({ code: nouveau }), ctx);
+      expect(c.statut).toBe('ok');
+      expect(ctx.forge).toHaveBeenCalledWith(nouveau);
+      expect(estMainteneur).toHaveBeenCalledWith('alice');
+    });
+    it('non mainteneur du nouveau dépôt : a_juger', async () => {
+      const [c] = await identite(fiche({ code: nouveau }), contexte({ ...alice, forge: { estMainteneur: async () => ok(false) } }));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('nouveau dépôt');
+    });
+    it('nouveau dépôt illisible : a_juger', async () => {
+      const [c] = await identite(fiche({ code: nouveau }), contexte({ ...alice, forge: { estMainteneur: async () => echec('HTTP 403') } }));
+      expect(c.statut).toBe('a_juger');
+    });
+    it('nouveau dépôt sur une autre forge : a_juger', async () => {
+      const [c] = await identite(fiche({ code: 'https://codeberg.org/alice/exemple' }), contexte({ ...alice, forge: { type: 'codeberg' } }));
+      expect(c.statut).toBe('a_juger');
+    });
+    it('kdelfour aussi est revérifié sur le nouveau dépôt', async () => {
+      const estMainteneur = vi.fn(async () => ok(false));
+      const [c] = await identite(fiche({ code: nouveau }), contexte({ auteurPr: { forge: 'github', login: 'kdelfour' }, forge: { estMainteneur } }));
+      expect(c.statut).toBe('a_juger');
+      expect(estMainteneur).toHaveBeenCalledWith('kdelfour');
+    });
+    it('un tiers reste a_juger sans appel à la forge', async () => {
+      const estMainteneur = vi.fn(async () => ok(true));
+      const [c] = await identite(fiche({ code: nouveau }), contexte({ auteurPr: { forge: 'github', login: 'mallory' }, forge: { estMainteneur } }));
+      expect(c.statut).toBe('a_juger');
+      expect(estMainteneur).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -196,9 +249,17 @@ describe('verifierContributeur', () => {
   const alice = { id: 'alice', forge: 'github', identifiant: 'alice' };
   const mallory = { id: 'alice', forge: 'github', identifiant: 'mallory' };
   const ctx = (login) => contexte({ auteurPr: { forge: 'github', login } });
-  it('nouveau fichier : ok', () => {
-    const [c] = verifierContributeur(undefined, alice, ctx('n-importe-qui'));
+  it('nouveau fichier ouvert par son titulaire, sans casse : ok', () => {
+    const [c] = verifierContributeur(undefined, alice, ctx('ALICE'));
     expect(c).toMatchObject({ fichier: 'contributeurs/alice.yml', regle: 'identite', statut: 'ok' });
+  });
+  it('nouveau fichier ouvert par kdelfour : ok', () => expect(verifierContributeur(undefined, alice, ctx('kdelfour'))[0].statut).toBe('ok'));
+  it('nouveau fichier ouvert par un autre compte : a_juger', () => {
+    const [c] = verifierContributeur(undefined, alice, ctx('n-importe-qui'));
+    expect(c).toMatchObject({ fichier: 'contributeurs/alice.yml', regle: 'identite', statut: 'a_juger' });
+  });
+  it.each(['gitlab', 'codeberg', 'autre'])('nouveau fichier forge: %s, même identifiant : a_juger', (forge) => {
+    expect(verifierContributeur(undefined, { ...alice, forge }, ctx('alice'))[0].statut).toBe('a_juger');
   });
   it('modifié par lui-même : ok', () => expect(verifierContributeur(alice, { ...alice, nom: 'x' }, ctx('Alice'))[0].statut).toBe('ok'));
   it('modifié par kdelfour : ok', () => expect(verifierContributeur(alice, mallory, ctx('kdelfour'))[0].statut).toBe('ok'));

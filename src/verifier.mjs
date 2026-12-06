@@ -67,29 +67,55 @@ async function verifierLicence(fiche, { forge }) {
   return constat(fichier, 'licence', 'a_juger', `Licence déclarée ${fiche.licence}, le dépôt dit ${lue.valeur}.`);
 }
 
-async function verifierIdentiteNouvelle(fiche, { contributeurs, auteurPr, forge }) {
-  const fichier = fichierDe(fiche);
-  const aJuger = (message) => constat(fichier, 'identite', 'a_juger', message);
-  if (!estAuteur(fiche.auteurs, contributeurs, auteurPr)) {
-    return aJuger('La PR n’est pas ouverte par un auteur de la fiche.');
-  }
-  if (!fiche.code) return aJuger('Aucun dépôt de code : mainteneur non vérifiable.');
-  const client = forge(fiche.code);
+/** Vérifie sur la forge que l'auteur de la PR maintient le dépôt `code` : null si oui, sinon la raison. */
+async function raisonNonMainteneur(code, auteurPr, forge, depot = 'du dépôt de code') {
+  const client = forge(code);
   if (client.type !== undefined && client.type !== auteurPr.forge) {
-    return aJuger(`Le dépôt est sur ${client.type}, l’auteur de la PR est identifié sur ${auteurPr.forge} : mainteneur non vérifiable.`);
+    return `Le dépôt est sur ${client.type}, l’auteur de la PR est identifié sur ${auteurPr.forge} : mainteneur non vérifiable.`;
   }
   const maint = await client.estMainteneur(auteurPr.login);
-  if (!maint.ok) return aJuger(`Mainteneur non vérifiable : ${maint.raison}.`);
-  if (!maint.valeur) return aJuger(`${auteurPr.login} n’est pas mainteneur du dépôt de code.`);
+  if (!maint.ok) return `Mainteneur non vérifiable : ${maint.raison}.`;
+  if (!maint.valeur) return `${auteurPr.login} n’est pas mainteneur ${depot}.`;
+  return null;
+}
+
+/**
+ * Nouvelle fiche : l'auteur de la PR est l'un des auteurs listés et maintient le dépôt.
+ * Les autres auteurs listés n'ont rien confirmé (sauf quand Kevin ouvre la PR) : à juger.
+ */
+async function verifierIdentiteNouvelle(fiche, { contributeurs, auteurPr, forge }) {
+  const fichier = fichierDe(fiche);
+  if (!estAuteur(fiche.auteurs, contributeurs, auteurPr)) {
+    return constat(fichier, 'identite', 'a_juger', 'La PR n’est pas ouverte par un auteur de la fiche.');
+  }
+  const raisons = [];
+  if (!fiche.code) raisons.push('Aucun dépôt de code : mainteneur non vérifiable.');
+  else {
+    const raison = await raisonNonMainteneur(fiche.code, auteurPr, forge);
+    if (raison) raisons.push(raison);
+  }
+  if (!estKevin(auteurPr)) {
+    const coAuteurs = fiche.auteurs.filter((id) => !estAuteur([id], contributeurs, auteurPr));
+    if (coAuteurs.length > 0) {
+      raisons.push(`Chaque auteur listé confirme lui-même, co-auteur non confirmé : ${coAuteurs.join(', ')}.`);
+    }
+  }
+  if (raisons.length > 0) return constat(fichier, 'identite', 'a_juger', raisons.join(' '));
   return constat(fichier, 'identite', 'ok', `${auteurPr.login} est auteur de la fiche et mainteneur du dépôt.`);
 }
 
-function verifierIdentiteModifiee(fiche, avant, { contributeursAvant, auteurPr }) {
+/** Fiche modifiée : par un auteur d'avant ou par Kevin ; si l'adresse du code change, mainteneur du nouveau dépôt. */
+async function verifierIdentiteModifiee(fiche, avant, { contributeursAvant, auteurPr, forge }) {
   const fichier = fichierDe(fiche);
-  if (estKevin(auteurPr) || estAuteur(avant.auteurs, contributeursAvant ?? new Map(), auteurPr)) {
-    return constat(fichier, 'identite', 'ok', `${auteurPr.login} peut modifier cette fiche.`);
+  if (!estKevin(auteurPr) && !estAuteur(avant.auteurs, contributeursAvant ?? new Map(), auteurPr)) {
+    return constat(fichier, 'identite', 'a_juger', 'La PR n’est pas ouverte par un auteur de la fiche telle qu’elle était avant modification.');
   }
-  return constat(fichier, 'identite', 'a_juger', 'La PR n’est pas ouverte par un auteur de la fiche telle qu’elle était avant modification.');
+  if (fiche.code && fiche.code !== avant.code) {
+    const raison = await raisonNonMainteneur(fiche.code, auteurPr, forge, 'du nouveau dépôt de code');
+    if (raison) return constat(fichier, 'identite', 'a_juger', `L’adresse du code change, nouveau dépôt à vérifier. ${raison}`);
+    return constat(fichier, 'identite', 'ok', `${auteurPr.login} peut modifier cette fiche et maintient le nouveau dépôt de code.`);
+  }
+  return constat(fichier, 'identite', 'ok', `${auteurPr.login} peut modifier cette fiche.`);
 }
 
 class LienRefuse extends Error {}
@@ -231,7 +257,7 @@ export async function verifierSolution(fiche, contexte) {
   if (contexte.auteurPr) {
     constats.push(
       contexte.avant
-        ? verifierIdentiteModifiee(fiche, contexte.avant, contexte)
+        ? await verifierIdentiteModifiee(fiche, contexte.avant, contexte)
         : await verifierIdentiteNouvelle(fiche, contexte),
     );
   }
@@ -251,12 +277,23 @@ export function verifierRetrait(ficheAvant, { contributeursAvant, auteurPr }) {
 
 /**
  * Fiche contributeur : seul son titulaire (selon la base, jamais selon la PR) ou Kevin la modifie ou la supprime.
+ * Une nouvelle fiche n'est ok que si la PR vient du compte qu'elle déclare (une PR vient toujours de GitHub)
+ * ou de Kevin.
  * avant : version de la branche de base (ou undefined) ; apres : version de la PR (ou undefined).
  */
 export function verifierContributeur(avant, apres, { auteurPr }) {
   if (!auteurPr || !(avant ?? apres)) return [];
   const fichier = `contributeurs/${(avant ?? apres).id}.yml`;
-  if (!avant) return [constat(fichier, 'identite', 'ok', 'Nouvelle fiche contributeur.')];
+  if (!avant) {
+    if (estKevin(auteurPr) || (apres.forge === auteurPr.forge && memeLogin(apres.identifiant, auteurPr.login))) {
+      return [constat(fichier, 'identite', 'ok', `Nouvelle fiche contributeur, ouverte par ${auteurPr.login}.`)];
+    }
+    const message =
+      apres.forge === auteurPr.forge
+        ? `Nouvelle fiche contributeur de ${apres.identifiant}, mais la PR est ouverte par ${auteurPr.login}.`
+        : `Nouvelle fiche contributeur sur ${apres.forge} : la PR vient d’un compte ${auteurPr.forge}, identité à vérifier à la main.`;
+    return [constat(fichier, 'identite', 'a_juger', message)];
+  }
   if (estKevin(auteurPr) || (avant.forge === auteurPr.forge && memeLogin(avant.identifiant, auteurPr.login))) {
     return [constat(fichier, 'identite', 'ok', `${auteurPr.login} peut modifier cette fiche contributeur.`)];
   }

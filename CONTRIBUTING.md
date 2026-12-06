@@ -116,7 +116,7 @@ Une œuvre remplace `plateformes` par `formats` ; son `code` est facultatif.
 - **le périmètre** : seuls `solutions/`, `contributeurs/` et `medias/` sont modifiés, sans lien symbolique ;
 - **la forme** : YAML lisible, conforme au schéma, `id` égal au nom du fichier, auteurs qui ont leur fiche, médias présents et sous les plafonds ;
 - **la licence** : jugée selon les règles ci-dessus, puis lue sur le dépôt de code (GitHub, GitLab et Codeberg ; ailleurs, elle est « à juger ») ;
-- **l'identité** : l'auteur de la PR figure parmi les `auteurs` de la fiche et maintient le dépôt de code (il en est propriétaire, membre public de l'organisation propriétaire, ou il y a au moins un commit). Une fiche existante ne se modifie ou ne se retire que par l'un de ses auteurs, ou par Kevin ; une fiche contributeur, par son titulaire ou par Kevin ;
+- **l'identité** : l'auteur de la PR figure parmi les `auteurs` de la fiche et maintient le dépôt de code (il en est propriétaire, membre public de l'organisation propriétaire, ou il y a au moins un commit). Les autres auteurs listés n'ont rien confirmé : la fiche est « à juger » (co-auteur non confirmé). Une fiche existante ne se modifie ou ne se retire que par l'un de ses auteurs, ou par Kevin ; si son adresse `code` change, l'auteur de la PR doit maintenir le nouveau dépôt. Une nouvelle fiche contributeur s'ouvre depuis le compte qu'elle déclare ; elle ne se modifie ensuite que par son titulaire ou par Kevin ;
 - **les liens** : en `https`, vers une adresse publique, et joignables.
 
 Chaque constat a l'un de trois statuts :
