@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createServer } from 'node:http';
 import { Agent } from 'undici';
-import { creerLookupPublic, verifierContributeur, verifierRetrait, verifierSolution } from '../src/verifier.mjs';
+import { afterEach } from 'vitest';
+import { creerLookupPublic, fermerReseau, verifierContributeur, verifierRetrait, verifierSolution } from '../src/verifier.mjs';
 
 const ok = (valeur) => ({ ok: true, valeur });
 const echec = (raison) => ({ ok: false, raison });
@@ -289,7 +291,7 @@ describe('liens : protection contre les requêtes vers le réseau interne', () =
     '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1',
     '0.0.0.0', '224.0.0.1', '255.255.255.255', '240.0.0.1', '198.18.0.1', '192.0.2.1',
     '64:ff9b::7f00:1', '64:ff9b::808:808', '64:ff9b:1::1', '2002:7f00:1::', '2002:808:808::', '2001:0:4136:e378:8000:63bf:3fff:fdd2',
-    '::ffff:c0a8:1', '::ffff:192.168.0.1', '::ffff:0:127.0.0.1', '::1', '::', 'fe80::1', 'fc00::1', 'fd12::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1',
+    '::7f00:1', '::a00:1', '::ffff:c0a8:1', '::ffff:192.168.0.1', '::ffff:0:127.0.0.1', '::1', '::', 'fe80::1', 'fc00::1', 'fd12::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1',
   ])('adresse %s : a_juger sans requête', async (address) => {
     const chercher = vi.fn();
     const [c] = regle(await lancer(chercher, async () => [{ address, family: address.includes(':') ? 6 : 4 }]), 'liens');
@@ -324,6 +326,14 @@ describe('liens : protection contre les requêtes vers le réseau interne', () =
     const chercher = vi.fn(async () => reponse(200));
     await lancer(chercher);
     expect(chercher.mock.calls[0][1].dispatcher).toBe(dispatcheur);
+  });
+  it('délai global aussi pour la résolution DNS', async () => {
+    const chercher = vi.fn();
+    const resoudre = () => new Promise(() => {});
+    const [c] = regle(await verifierSolution(f, contexte({ verifierLiens: true, fetch: chercher, resoudre, delaiTotalMs: 30 })), 'liens');
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('délai dépassé');
+    expect(chercher).not.toHaveBeenCalled();
   });
   it('délai global par lien, redirections comprises', async () => {
     let n = 0;
@@ -393,10 +403,82 @@ describe('résolution épinglée (connect.lookup)', () => {
     const [err] = await appeler(lookup, { all: true });
     expect(err).toBeInstanceOf(Error);
   });
-  it('le dispatcher par défaut est un Agent undici', async () => {
+  it('fetch injecté sans dispatcher : rien de plus ne lui est passé', async () => {
     const chercher = vi.fn(async () => new Response(null, { status: 200 }));
     const { dispatcher, ...sansDispatcher } = contexte({ verifierLiens: true, fetch: chercher });
-    await verifierSolution(fiche({ code: undefined, nature: 'oeuvre', licence: 'CC0-1.0', plateformes: undefined, formats: ['pdf'], liens: { site: 'https://exemple.example.org/' } }), sansDispatcher);
-    expect(chercher.mock.calls[0][1].dispatcher).toBeInstanceOf(Agent);
+    await verifierSolution(sansLiens({ site: 'https://exemple.example.org/' }), sansDispatcher);
+    expect(chercher.mock.calls[0][1].dispatcher).toBeUndefined();
+  });
+});
+
+const sansLiens = (liens) => fiche({ code: undefined, nature: 'oeuvre', licence: 'CC0-1.0', plateformes: undefined, formats: ['pdf'], liens });
+
+describe('intégration : vrai serveur local, fetch et Agent d’undici', () => {
+  let serveur;
+  let connexions;
+  const demarrer = async () => {
+    connexions = 0;
+    serveur = createServer((req, res) => res.end('ok'));
+    serveur.on('connection', () => { connexions += 1; });
+    await new Promise((r) => serveur.listen(0, '127.0.0.1', r));
+    return serveur.address().port;
+  };
+  afterEach(async () => {
+    await new Promise((r) => (serveur ? serveur.close(r) : r()));
+    serveur = undefined;
+    await fermerReseau();
+    vi.restoreAllMocks();
+  });
+  // La pré-vérification est trompée (adresse publique factice) : seul le lookup filtrant de l’Agent protège.
+  const verifier = (port) => {
+    const { fetch: _f, dispatcher: _d, ...ctx } = contexte({ verifierLiens: true });
+    return verifierSolution(sansLiens({ site: `https://localhost:${port}/` }), ctx);
+  };
+
+  it('le lookup filtrant de l’Agent refuse 127.0.0.1 : a_juger, aucune connexion', async () => {
+    const port = await demarrer();
+    const [c] = regle(await verifier(port), 'liens');
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('adresse non publique');
+    expect(connexions).toBe(0);
+  });
+
+  it('fermerReseau ferme l’Agent par défaut, et un nouveau est recréé ensuite', async () => {
+    const fermer = vi.spyOn(Agent.prototype, 'close');
+    const port = await demarrer();
+    await verifier(port);
+    await fermerReseau();
+    expect(fermer).toHaveBeenCalled();
+    const appels = fermer.mock.calls.length;
+    await fermerReseau();
+    expect(fermer).toHaveBeenCalledTimes(appels);
+    const [c] = regle(await verifier(port), 'liens');
+    expect(c.message).toContain('adresse non publique');
+  });
+});
+
+describe('résolution épinglée (connect.lookup)', () => {
+  const lister = (adresses) => async () => adresses;
+  const appeler = (lookup, options = {}) => new Promise((resolve) => lookup('hote.example.org', options, (...a) => resolve(a)));
+
+  it('ne garde que les adresses publiques', async () => {
+    const lookup = creerLookupPublic(lister([{ address: '10.0.0.1', family: 4 }, { address: '8.8.8.8', family: 4 }]));
+    const [err, liste] = await appeler(lookup, { all: true });
+    expect(err).toBeNull();
+    expect(liste).toEqual([{ address: '8.8.8.8', family: 4 }]);
+  });
+  it('forme sans all : une adresse et sa famille', async () => {
+    const lookup = creerLookupPublic(lister([{ address: '8.8.8.8', family: 4 }]));
+    expect(await appeler(lookup)).toEqual([null, '8.8.8.8', 4]);
+  });
+  it('échoue si aucune adresse n’est publique', async () => {
+    const lookup = creerLookupPublic(lister([{ address: '127.0.0.1', family: 4 }, { address: '::ffff:10.0.0.1', family: 6 }]));
+    const [err] = await appeler(lookup, { all: true });
+    expect(err.message).toContain('adresse non publique');
+  });
+  it('échoue si la résolution échoue', async () => {
+    const lookup = creerLookupPublic(async () => { throw new Error('ENOTFOUND'); });
+    const [err] = await appeler(lookup, { all: true });
+    expect(err).toBeInstanceOf(Error);
   });
 });

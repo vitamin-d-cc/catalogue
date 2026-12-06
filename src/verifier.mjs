@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
-import { Agent } from 'undici';
+import { Agent, fetch as fetchUndici } from 'undici';
 import { constat } from './constat.mjs';
 import { jugerLicence } from './licences.mjs';
 
@@ -95,7 +95,7 @@ function verifierIdentiteModifiee(fiche, avant, { contributeursAvant, auteurPr }
 class LienRefuse extends Error {}
 
 /** Plages que ipaddr.js ne classe pas toujours hors unicast : refusées explicitement. */
-const PLAGES_REFUSEES = ['64:ff9b::/96', '64:ff9b:1::/48', '2002::/16', '2001::/32'].map((c) => ipaddr.parseCIDR(c));
+const PLAGES_REFUSEES = ['::/96', '64:ff9b::/96', '64:ff9b:1::/48', '2002::/16', '2001::/32'].map((c) => ipaddr.parseCIDR(c));
 
 /** Une adresse n'est publique que si elle est unicast, une fois l'IPv4 mappée dépliée. */
 function adressePublique(adresse) {
@@ -115,7 +115,7 @@ export function creerLookupPublic(resoudre = (hote) => lookup(hote, { all: true 
     resoudre(hote).then(
       (liste) => {
         const publiques = liste.filter((a) => adressePublique(a.address));
-        if (publiques.length === 0) return rappel(new Error(`${hote} : adresse non publique`));
+        if (publiques.length === 0) return rappel(Object.assign(new Error(`${hote} : adresse non publique`), { code: 'ADRESSE_NON_PUBLIQUE' }));
         return options.all ? rappel(null, publiques) : rappel(null, publiques[0].address, publiques[0].family);
       },
       (e) => rappel(e),
@@ -126,15 +126,32 @@ export function creerLookupPublic(resoudre = (hote) => lookup(hote, { all: true 
 let agentParDefaut;
 const dispatcheurParDefaut = () => (agentParDefaut ??= new Agent({ connect: { lookup: creerLookupPublic() } }));
 
-async function verifierPublic(url, resoudre) {
+/** Ferme l'Agent par défaut ; à appeler avant de quitter un programme qui a vérifié des liens. */
+export async function fermerReseau() {
+  const agent = agentParDefaut;
+  agentParDefaut = undefined;
+  await agent?.close();
+}
+
+/** Attend une promesse sans dépasser le délai global du lien. */
+function avantEcheance(promesse, signal) {
+  signal.throwIfAborted();
+  return Promise.race([
+    promesse,
+    new Promise((_, rejeter) => signal.addEventListener('abort', () => rejeter(signal.reason), { once: true })),
+  ]);
+}
+
+async function verifierPublic(url, resoudre, signalTotal) {
   if (url.protocol !== 'https:') throw new LienRefuse('seul https est accepté');
   const hote = url.hostname.replace(/^\[|\]$/g, '');
   let adresses;
   if (isIP(hote)) adresses = [{ address: hote }];
   else {
     try {
-      adresses = await resoudre(hote);
-    } catch {
+      adresses = await avantEcheance(resoudre(hote), signalTotal);
+    } catch (e) {
+      if (signalTotal.aborted) throw e;
       throw new LienRefuse('adresse introuvable');
     }
   }
@@ -165,7 +182,7 @@ async function atteindre(adresse, { chercher, resoudre, dispatcher, signalTotal 
   }
   for (let saut = 0; saut <= REDIRECTIONS_MAX; saut++) {
     signalTotal.throwIfAborted();
-    await verifierPublic(url, resoudre);
+    await verifierPublic(url, resoudre, signalTotal);
     const reponse = await requete(url, chercher, dispatcher, signalTotal);
     const cible = reponse.status >= 300 && reponse.status < 400 ? reponse.headers?.get?.('location') : null;
     if (!cible) return reponse.status;
@@ -179,7 +196,10 @@ async function atteindre(adresse, { chercher, resoudre, dispatcher, signalTotal 
 }
 
 async function verifierLien(fichier, nom, url, contexte) {
-  const { fetch: chercher, resoudre = (h) => lookup(h, { all: true }), dispatcher = dispatcheurParDefaut(), delaiTotalMs = DELAI_TOTAL_LIEN_MS } = contexte;
+  const { resoudre = (h) => lookup(h, { all: true }), delaiTotalMs = DELAI_TOTAL_LIEN_MS } = contexte;
+  // fetch et Agent doivent venir du même undici ; un fetch injecté ne reçoit un dispatcher que si le contexte en fournit un.
+  const chercher = contexte.fetch ?? fetchUndici;
+  const dispatcher = contexte.dispatcher ?? (contexte.fetch ? undefined : dispatcheurParDefaut());
   const aJuger = (raison) => constat(fichier, 'liens', 'a_juger', `Lien « ${nom} » (${url}) : ${raison}.`);
   try {
     const statut = await atteindre(url, { chercher, resoudre, dispatcher, signalTotal: AbortSignal.timeout(delaiTotalMs) });
@@ -187,6 +207,7 @@ async function verifierLien(fichier, nom, url, contexte) {
     return aJuger(`HTTP ${statut}`);
   } catch (e) {
     if (e instanceof LienRefuse) return aJuger(e.message);
+    if (e?.cause?.code === 'ADRESSE_NON_PUBLIQUE') return aJuger('adresse non publique');
     return aJuger(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? `délai dépassé` : 'ne répond pas');
   }
 }
