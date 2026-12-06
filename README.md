@@ -4,7 +4,7 @@ Le catalogue de [Vitamin D](https://vitamin-d.cc/catalogue/) : des solutions gra
 
 Chaque solution est une fiche YAML dans `solutions/`, chaque contributeur une fiche dans `contributeurs/`, les captures et icônes sont rangées dans `medias/<id>/`. Le site [vitamin-d.cc](https://vitamin-d.cc) se construit à partir de ce dépôt.
 
-**Proposer une solution :** lire [CONTRIBUTING.md](CONTRIBUTING.md), puis ouvrir une pull request, ou passer par le formulaire [vitamin-d.cc/proposer](https://vitamin-d.cc/proposer/).
+**Proposer une solution :** lire [CONTRIBUTING.md](CONTRIBUTING.md), puis ouvrir une pull request, ou, sans compte GitHub, écrire depuis [vitamin-d.cc/ecrire](https://vitamin-d.cc/ecrire/). Le mode d'emploi illustré est sur [vitamin-d.cc/proposer](https://vitamin-d.cc/proposer/).
 
 ## Licences
 
