@@ -27,7 +27,6 @@ async function main() {
   const contexte = {
     contributeurs: depot.contributeurs,
     verifierLiens: false,
-    fetch,
     forge: (url) => clientForge(url, { fetch, jetons: { github: process.env.GITHUB_TOKEN } }),
   };
   const verifications = new Map(

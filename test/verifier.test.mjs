@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
-import { Agent } from 'undici';
+import { Agent, fetch as fetchUndici } from 'undici';
 import { afterEach } from 'vitest';
 import { creerLookupPublic, fermerReseau, verifierContributeur, verifierRetrait, verifierSolution } from '../src/verifier.mjs';
 
@@ -439,6 +439,14 @@ describe('intégration : vrai serveur local, fetch et Agent d’undici', () => {
     const port = await demarrer();
     const [c] = regle(await verifier(port), 'liens');
     expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('adresse non publique');
+    expect(connexions).toBe(0);
+  });
+
+  it('le fetch d’undici passé dans le contexte reçoit aussi l’Agent filtrant', async () => {
+    const port = await demarrer();
+    const { dispatcher: _d, ...ctx } = contexte({ verifierLiens: true, fetch: fetchUndici });
+    const [c] = regle(await verifierSolution(sansLiens({ site: `https://localhost:${port}/` }), ctx), 'liens');
     expect(c.message).toContain('adresse non publique');
     expect(connexions).toBe(0);
   });

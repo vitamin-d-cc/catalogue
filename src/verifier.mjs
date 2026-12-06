@@ -197,9 +197,10 @@ async function atteindre(adresse, { chercher, resoudre, dispatcher, signalTotal 
 
 async function verifierLien(fichier, nom, url, contexte) {
   const { resoudre = (h) => lookup(h, { all: true }), delaiTotalMs = DELAI_TOTAL_LIEN_MS } = contexte;
-  // fetch et Agent doivent venir du même undici ; un fetch injecté ne reçoit un dispatcher que si le contexte en fournit un.
+  // fetch et Agent doivent venir du même undici : le fetch d'undici reçoit toujours l'Agent filtrant
+  // (même passé dans le contexte) ; un autre fetch injecté ne reçoit un dispatcher que si le contexte en fournit un.
   const chercher = contexte.fetch ?? fetchUndici;
-  const dispatcher = contexte.dispatcher ?? (contexte.fetch ? undefined : dispatcheurParDefaut());
+  const dispatcher = contexte.dispatcher ?? (chercher === fetchUndici ? dispatcheurParDefaut() : undefined);
   const aJuger = (raison) => constat(fichier, 'liens', 'a_juger', `Lien « ${nom} » (${url}) : ${raison}.`);
   try {
     const statut = await atteindre(url, { chercher, resoudre, dispatcher, signalTotal: AbortSignal.timeout(delaiTotalMs) });

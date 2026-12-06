@@ -45,11 +45,14 @@ async function passeParUnLien(racine, relatif) {
   return false;
 }
 
-/** Outils réels : forges avec le jeton du workflow (lecture seule), liens vérifiés. */
+/**
+ * Outils réels : forges avec le jeton du workflow (lecture seule), liens vérifiés.
+ * Pas de `fetch` pour les liens : src/verifier.mjs prend alors le fetch d'undici avec son
+ * Agent à connect.lookup filtrant (adresses épinglées).
+ */
 function outilsReseau() {
   return {
     verifierLiens: true,
-    fetch,
     forge: (url) => clientForge(url, { fetch, jetons: { github: process.env.GITHUB_TOKEN } }),
   };
 }
