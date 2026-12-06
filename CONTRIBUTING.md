@@ -43,7 +43,7 @@ liens:
 ```
 
 - `id` : minuscules, chiffres et tirets, égal au nom du fichier.
-- `forge` (`github`, `gitlab`, `codeberg` ou `autre`) et `identifiant` : le compte sur la forge. C'est lui qui prouve l'identité.
+- `forge` (`github`, `gitlab`, `codeberg` ou `autre`) et `identifiant` : le compte sur la forge. C'est lui qui prouve l'identité. Une PR vient toujours d'un compte GitHub : un contributeur dont la fiche dit `forge: gitlab` ou `codeberg` sera donc vérifié à la main (« à juger »).
 - `presentation` (140 caractères au plus) et `liens` sont facultatifs. Les liens sont en `https`.
 - **Aucune adresse e-mail** : le dépôt est public et son historique est permanent.
 
@@ -95,7 +95,7 @@ ajoutee_le: 2026-12-06
 | `auteurs` | oui | ids de fiches contributeurs existantes |
 | `licence` | oui | identifiant ou expression SPDX |
 | `code` | pour un logiciel | adresse `https` du dépôt de code |
-| `plateformes` | pour un logiciel | parmi `android`, `ios`, `linux`, `macos`, `windows`, `web`, `terminal` |
+| `plateformes` | pour un logiciel | parmi `android`, `ios`, `linux`, `macos`, `windows`, `web`, `terminal`, `ci` (intégration continue : une action GitHub, par exemple) |
 | `formats` | pour une œuvre | parmi `pdf`, `epub`, `html`, `video`, `audio`, `papier` |
 | `liens` | non | `telechargement`, `site`, `page`, `fdroid`, `play`, `dons`, tous en `https` |
 | `captures` | non | 5 images au plus, dans `medias/<id>/` |
@@ -123,7 +123,7 @@ Chaque constat a l'un de trois statuts :
 
 - **conforme** : rien à faire ;
 - **refusé** : une règle n'est pas respectée (par exemple une licence NC, un champ manquant, une capture trop lourde). La CI est rouge et la PR ne peut pas être fusionnée : corriger, puis pousser un nouveau commit, le rapport se met à jour ;
-- **à juger** : la vérification automatique n'a pas pu conclure (forge sans API, œuvre sans dépôt, lien qui ne répond pas, forge injoignable). La CI reste verte ; Kevin vérifie à la main pendant la relecture.
+- **à juger** : la vérification automatique n'a pas pu conclure (forge sans API, œuvre sans dépôt, lien qui ne répond pas, forge injoignable). La CI reste verte ; Kevin vérifie à la main pendant la relecture. Sur la licence, « à juger » signifie une vérification humaine, pas un refus.
 
 La licence est relue à chaque construction du catalogue, chaque nuit : le badge « licence vérifiée » du site dit l'état au dernier relevé.
 
