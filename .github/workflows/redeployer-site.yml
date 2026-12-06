@@ -1,0 +1,40 @@
+# Redéploie le site à chaque fusion qui change le catalogue : le site se
+# construit depuis ce dépôt, il lui faut donc une nouvelle construction.
+#
+# Le jeton SITE_DEPLOY_TOKEN est un jeton GitHub à grain fin, « Actions :
+# lecture et écriture » sur vitamin-d-cc/site seul, le même que celui d'infra.
+# Il ne permet ni de pousser du code ni de lire un secret : il ne fait que
+# lancer deploy.yml.
+#
+# Le dépôt est public : aucune pull_request ne déclenche ce workflow (un secret
+# n'a rien à faire dans une exécution lancée par un tiers), seul le runner
+# hébergé par GitHub sert, et aucun code du dépôt n'est récupéré ni exécuté.
+
+name: Redéployer le site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - solutions/**
+      - contributeurs/**
+      - medias/**
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  redeployer:
+    if: github.repository == 'vitamin-d-cc/catalogue'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Lancer deploy.yml du site
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::SITE_DEPLOY_TOKEN absent : le site ne sera pas redéployé"
+            exit 1
+          fi
+          gh workflow run deploy.yml -R vitamin-d-cc/site --ref main
