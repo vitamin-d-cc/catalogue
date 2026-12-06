@@ -1,0 +1,192 @@
+import { describe, expect, it, vi } from 'vitest';
+import { clientForge } from '../src/forges.mjs';
+
+/** fetch factice : routes = { 'https://…': statut | corps | fonction } */
+function faux(routes) {
+  const appels = [];
+  const f = vi.fn(async (url, opts) => {
+    appels.push({ url, opts });
+    const r = routes[url];
+    if (r === undefined) return new Response('{}', { status: 404 });
+    if (typeof r === 'function') return r();
+    if (typeof r === 'number') return new Response(null, { status: r });
+    return new Response(JSON.stringify(r), { status: 200 });
+  });
+  f.appels = appels;
+  return f;
+}
+
+const GH = 'https://api.github.com/repos/arcade-d/shardfall';
+
+describe('reconnaissance de l’adresse', () => {
+  it.each([
+    ['https://github.com/arcade-d/shardfall', 'github', 'arcade-d/shardfall'],
+    ['https://github.com/arcade-d/shardfall.git', 'github', 'arcade-d/shardfall'],
+    ['https://github.com/arcade-d/shardfall/', 'github', 'arcade-d/shardfall'],
+    ['https://gitlab.com/a/b/c', 'gitlab', 'a/b/c'],
+    ['https://codeberg.org/a/b', 'codeberg', 'a/b'],
+    ['https://git.exemple.fr/a/b', 'autre', 'a/b'],
+  ])('%s', (url, type, depot) => {
+    const f = clientForge(url, { fetch: faux({}) });
+    expect(f.type).toBe(type);
+    expect(f.depot).toBe(depot);
+  });
+});
+
+describe('GitHub', () => {
+  const url = 'https://github.com/arcade-d/shardfall';
+
+  it('lit la licence SPDX', async () => {
+    const f = faux({ [GH]: { license: { spdx_id: 'MIT' } } });
+    expect(await clientForge(url, { fetch: f }).licence()).toEqual({ ok: true, valeur: 'MIT' });
+  });
+
+  it.each([[{ license: { spdx_id: 'NOASSERTION' } }], [{ license: null }], [{}]])(
+    'NOASSERTION ou absent donne null (%j)',
+    async (corps) => {
+      const f = faux({ [GH]: corps });
+      expect(await clientForge(url, { fetch: f }).licence()).toEqual({ ok: true, valeur: null });
+    },
+  );
+
+  it('lit le propriétaire', async () => {
+    const f = faux({ [GH]: { owner: { login: 'arcade-d' } } });
+    expect(await clientForge(url, { fetch: f }).proprietaire()).toEqual({ ok: true, valeur: 'arcade-d' });
+  });
+
+  it('envoie le jeton en Authorization, jamais dans l’adresse', async () => {
+    const f = faux({ [GH]: { license: { spdx_id: 'MIT' } } });
+    await clientForge(url, { fetch: f, jetons: { github: 'sekret' } }).licence();
+    expect(f.appels[0].opts.headers.Authorization).toBe('Bearer sekret');
+    expect(f.appels[0].url).not.toContain('sekret');
+  });
+
+  it('sans jeton, pas d’Authorization', async () => {
+    const f = faux({ [GH]: {} });
+    await clientForge(url, { fetch: f }).licence();
+    expect(f.appels[0].opts.headers.Authorization).toBeUndefined();
+  });
+
+  describe('estMainteneur', () => {
+    const membre = 'https://api.github.com/orgs/arcade-d/public_members/Alice';
+    const contrib = `${GH}/contributors?per_page=100`;
+
+    it('vrai pour le propriétaire, sans casse', async () => {
+      const f = faux({});
+      const r = await clientForge(url, { fetch: f }).estMainteneur('ARCADE-D');
+      expect(r).toEqual({ ok: true, valeur: true });
+      expect(f).not.toHaveBeenCalled();
+    });
+
+    it('vrai pour un membre public de l’organisation', async () => {
+      const f = faux({ [membre]: 204 });
+      expect(await clientForge(url, { fetch: f }).estMainteneur('Alice')).toEqual({ ok: true, valeur: true });
+    });
+
+    it('vrai pour un contributeur, sans casse', async () => {
+      const f = faux({ [membre]: 404, [contrib]: [{ login: 'alice' }] });
+      expect(await clientForge(url, { fetch: f }).estMainteneur('Alice')).toEqual({ ok: true, valeur: true });
+    });
+
+    it('faux pour un inconnu', async () => {
+      const f = faux({ [membre]: 404, [contrib]: [{ login: 'bob' }] });
+      expect(await clientForge(url, { fetch: f }).estMainteneur('Alice')).toEqual({ ok: true, valeur: false });
+    });
+
+    it('échec de lecture : ok false', async () => {
+      const f = faux({ [membre]: 404, [contrib]: 403 });
+      const r = await clientForge(url, { fetch: f }).estMainteneur('Alice');
+      expect(r.ok).toBe(false);
+      expect(r.raison).toContain('403');
+    });
+  });
+});
+
+describe('GitLab', () => {
+  const api = 'https://gitlab.com/api/v4/projects/a%2Fb%2Fc?license=true';
+  const url = 'https://gitlab.com/a/b/c';
+
+  it('traduit la clé en SPDX', async () => {
+    const f = faux({ [api]: { license: { key: 'apache-2.0' } } });
+    expect(await clientForge(url, { fetch: f }).licence()).toEqual({ ok: true, valeur: 'Apache-2.0' });
+  });
+
+  it('clé inconnue : ok false', async () => {
+    const f = faux({ [api]: { license: { key: 'wtfpl' } } });
+    expect((await clientForge(url, { fetch: f }).licence()).ok).toBe(false);
+  });
+
+  it('lit le propriétaire (espace de noms)', async () => {
+    const f = faux({ 'https://gitlab.com/api/v4/projects/a%2Fb%2Fc': { namespace: { full_path: 'a/b' } } });
+    expect(await clientForge(url, { fetch: f }).proprietaire()).toEqual({ ok: true, valeur: 'a/b' });
+  });
+});
+
+describe('Codeberg', () => {
+  const url = 'https://codeberg.org/a/b';
+
+  it('licence non lisible', async () => {
+    expect(await clientForge(url, { fetch: faux({}) }).licence()).toEqual({
+      ok: false,
+      raison: 'licence non lisible sur Codeberg',
+    });
+  });
+
+  it('lit le propriétaire', async () => {
+    const f = faux({ 'https://codeberg.org/api/v1/repos/a/b': { owner: { login: 'a' } } });
+    expect(await clientForge(url, { fetch: f }).proprietaire()).toEqual({ ok: true, valeur: 'a' });
+  });
+});
+
+describe('forge autre', () => {
+  it('toutes les lectures échouent sans appel réseau', async () => {
+    const f = faux({});
+    const c = clientForge('https://git.exemple.fr/a/b', { fetch: f });
+    expect((await c.licence()).ok).toBe(false);
+    expect((await c.proprietaire()).ok).toBe(false);
+    expect((await c.estMainteneur('x')).ok).toBe(false);
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe('pannes', () => {
+  const url = 'https://github.com/arcade-d/shardfall';
+
+  it.each([403, 429, 500])('HTTP %i nomme la forge et le code', async (code) => {
+    const r = await clientForge(url, { fetch: faux({ [GH]: code }) }).licence();
+    expect(r.ok).toBe(false);
+    expect(r.raison).toContain('GitHub');
+    expect(r.raison).toContain(String(code));
+  });
+
+  it('404 sur le dépôt : ok false', async () => {
+    const r = await clientForge(url, { fetch: faux({}) }).licence();
+    expect(r).toEqual({ ok: false, raison: 'GitHub : HTTP 404' });
+  });
+
+  it('JSON invalide', async () => {
+    const f = faux({ [GH]: () => new Response('<html>', { status: 200 }) });
+    const r = await clientForge(url, { fetch: f }).licence();
+    expect(r.ok).toBe(false);
+    expect(r.raison).toContain('GitHub');
+    expect(r.raison).toContain('200');
+  });
+
+  it('délai dépassé', async () => {
+    const f = vi.fn((u, { signal }) =>
+      new Promise((_, rejet) => signal.addEventListener('abort', () => rejet(signal.reason))),
+    );
+    const r = await clientForge(url, { fetch: f, delaiMs: 20 }).licence();
+    expect(r.ok).toBe(false);
+    expect(r.raison).toContain('délai dépassé');
+    expect(r.raison).toContain('GitHub');
+  });
+
+  it('erreur réseau : pas d’exception', async () => {
+    const f = vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    });
+    const r = await clientForge(url, { fetch: f }).proprietaire();
+    expect(r).toEqual({ ok: false, raison: 'GitHub : injoignable' });
+  });
+});
