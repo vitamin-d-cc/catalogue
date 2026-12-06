@@ -205,9 +205,38 @@ describe('identité, fiche modifiée', () => {
     const [c] = await identite(fiche({ auteurs: ['alice', 'bob'] }), contexte({ auteurPr: { forge: 'github', login: 'bob' } }));
     expect(c.statut).toBe('a_juger');
   });
-  it('un auteur retiré par la PR elle-même compte encore', async () => {
-    const [c] = await identite(fiche({ auteurs: ['bob'] }), contexte({ auteurPr: { forge: 'github', login: 'alice' } }));
+  it('un auteur qui se retire lui-même de la fiche : ok', async () => {
+    const [c] = regle(await verifierSolution(fiche({ auteurs: ['bob'] }), { ...contexte({ auteurPr: { forge: 'github', login: 'alice' } }), avant: fiche({ auteurs: ['alice', 'bob'] }) }), 'identite');
     expect(c.statut).toBe('ok');
+  });
+
+  describe('auteurs changés', () => {
+    const par = (login) => ({ auteurPr: { forge: 'github', login } });
+    const changer = async (avantAuteurs, apresAuteurs, login) =>
+      regle(await verifierSolution(fiche({ auteurs: apresAuteurs }), { ...contexte(par(login)), avant: fiche({ auteurs: avantAuteurs }) }), 'identite')[0];
+
+    it('auteur ajouté : co-auteur non confirmé, a_juger', async () => {
+      const c = await changer(['alice'], ['alice', 'bob'], 'alice');
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('co-auteur non confirmé : bob');
+    });
+    it('auteur retiré par un autre : a_juger', async () => {
+      const c = await changer(['alice', 'bob'], ['alice'], 'alice');
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('auteur retiré : bob');
+    });
+    it('ajout et retrait : les deux nommés', async () => {
+      const c = await changer(['alice', 'bob'], ['alice', 'kdelfour'], 'alice');
+      expect(c.message).toContain('co-auteur non confirmé : kdelfour');
+      expect(c.message).toContain('auteur retiré : bob');
+    });
+    it('kdelfour ajoute ou retire des auteurs : ok', async () => {
+      expect((await changer(['alice'], ['alice', 'bob'], 'kdelfour')).statut).toBe('ok');
+      expect((await changer(['alice', 'bob'], ['bob'], 'kdelfour')).statut).toBe('ok');
+    });
+    it('auteurs inchangés, ordre changé : ok', async () => {
+      expect((await changer(['alice', 'bob'], ['bob', 'alice'], 'alice')).statut).toBe('ok');
+    });
   });
 
   describe('code changé', () => {

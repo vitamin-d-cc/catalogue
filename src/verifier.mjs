@@ -104,18 +104,32 @@ async function verifierIdentiteNouvelle(fiche, { contributeurs, auteurPr, forge 
   return constat(fichier, 'identite', 'ok', `${auteurPr.login} est auteur de la fiche et mainteneur du dépôt.`);
 }
 
-/** Fiche modifiée : par un auteur d'avant ou par Kevin ; si l'adresse du code change, mainteneur du nouveau dépôt. */
-async function verifierIdentiteModifiee(fiche, avant, { contributeursAvant, auteurPr, forge }) {
+/**
+ * Fiche modifiée : par un auteur d'avant ou par Kevin. Hors Kevin, un auteur ajouté qui n'est pas l'auteur
+ * de la PR n'a rien confirmé, et un auteur retiré par un autre que lui-même est à juger.
+ * Si l'adresse du code change, l'auteur de la PR doit maintenir le nouveau dépôt.
+ */
+async function verifierIdentiteModifiee(fiche, avant, { contributeurs, contributeursAvant, auteurPr, forge }) {
   const fichier = fichierDe(fiche);
-  if (!estKevin(auteurPr) && !estAuteur(avant.auteurs, contributeursAvant ?? new Map(), auteurPr)) {
+  const base = contributeursAvant ?? new Map();
+  if (!estKevin(auteurPr) && !estAuteur(avant.auteurs, base, auteurPr)) {
     return constat(fichier, 'identite', 'a_juger', 'La PR n’est pas ouverte par un auteur de la fiche telle qu’elle était avant modification.');
   }
-  if (fiche.code && fiche.code !== avant.code) {
-    const raison = await raisonNonMainteneur(fiche.code, auteurPr, forge, 'du nouveau dépôt de code');
-    if (raison) return constat(fichier, 'identite', 'a_juger', `L’adresse du code change, nouveau dépôt à vérifier. ${raison}`);
-    return constat(fichier, 'identite', 'ok', `${auteurPr.login} peut modifier cette fiche et maintient le nouveau dépôt de code.`);
+  const raisons = [];
+  if (!estKevin(auteurPr)) {
+    const ajoutes = fiche.auteurs.filter((id) => !avant.auteurs.includes(id) && !estAuteur([id], contributeurs ?? new Map(), auteurPr));
+    const retires = avant.auteurs.filter((id) => !fiche.auteurs.includes(id) && !estAuteur([id], base, auteurPr));
+    if (ajoutes.length > 0) raisons.push(`Chaque auteur listé confirme lui-même, co-auteur non confirmé : ${ajoutes.join(', ')}.`);
+    if (retires.length > 0) raisons.push(`Seul un auteur se retire lui-même, auteur retiré : ${retires.join(', ')}.`);
   }
-  return constat(fichier, 'identite', 'ok', `${auteurPr.login} peut modifier cette fiche.`);
+  const codeChange = fiche.code && fiche.code !== avant.code;
+  if (codeChange) {
+    const raison = await raisonNonMainteneur(fiche.code, auteurPr, forge, 'du nouveau dépôt de code');
+    if (raison) raisons.push(`L’adresse du code change, nouveau dépôt à vérifier. ${raison}`);
+  }
+  if (raisons.length > 0) return constat(fichier, 'identite', 'a_juger', raisons.join(' '));
+  const suite = codeChange ? ' et maintient le nouveau dépôt de code' : '';
+  return constat(fichier, 'identite', 'ok', `${auteurPr.login} peut modifier cette fiche${suite}.`);
 }
 
 class LienRefuse extends Error {}
