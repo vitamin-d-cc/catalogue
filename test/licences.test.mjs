@@ -35,7 +35,7 @@ describe('jugerLicence, œuvre', () => {
   ])('refuse %s en nommant la clause %s', (spdx, clause) => {
     const r = jugerLicence(spdx, 'oeuvre');
     expect(r.statut).toBe('refuse');
-    expect(r.message).toContain(clause);
+    expect(r.message).toContain(`clause ${clause}`);
   });
 
   it('refuse une licence de code pour une œuvre', () => {
@@ -64,6 +64,29 @@ describe('jugerLicence, cas limites', () => {
     expect(r.statut).toBe('refuse');
     expect(r.message).toContain('NC');
   });
+
+  it.each([
+    ['MIT WITH Commons-Clause', 'logiciel'],
+    ['MIT and Apache-2.0', 'logiciel'],
+    ['MIT or Apache-2.0', 'logiciel'],
+    ['(MIT', 'logiciel'],
+    ['MIT AND', 'logiciel'],
+    ['CC-BY-4.0 WITH Commons-Clause', 'oeuvre'],
+  ])('refuse %j', (spdx, nature) => {
+    expect(jugerLicence(spdx, nature).statut).toBe('refuse');
+  });
+
+  it('nomme l’exception refusée et l’invalidité', () => {
+    expect(jugerLicence('MIT WITH Commons-Clause', 'logiciel').message).toContain('Commons-Clause');
+    expect(jugerLicence('(MIT', 'logiciel').message).toContain('expression SPDX invalide');
+  });
+
+  it.each(['GPL-2.0-only WITH Classpath-exception-2.0', 'Apache-2.0 WITH LLVM-exception'])(
+    'accepte %s',
+    (spdx) => {
+      expect(jugerLicence(spdx, 'logiciel').statut).toBe('ok');
+    },
+  );
 
   it('refuse une nature inconnue', () => {
     expect(() => jugerLicence('MIT', 'autre')).toThrow();
