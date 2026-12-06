@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { jugerLicence } from '../src/licences.mjs';
+
+describe('jugerLicence, logiciel', () => {
+  it.each(['MIT', 'Apache-2.0', 'GPL-3.0-or-later', 'AGPL-3.0-only', 'MPL-2.0'])(
+    'accepte %s',
+    (spdx) => {
+      expect(jugerLicence(spdx, 'logiciel').statut).toBe('ok');
+    },
+  );
+
+  it('refuse une licence d’œuvre pour du code', () => {
+    const r = jugerLicence('CC-BY-SA-4.0', 'logiciel');
+    expect(r.statut).toBe('refuse');
+    expect(r.message).toContain('une licence d’œuvre pour du code');
+  });
+
+  it('refuse une licence non approuvée par l’OSI', () => {
+    expect(jugerLicence('Proprietary', 'logiciel').statut).toBe('refuse');
+  });
+});
+
+describe('jugerLicence, œuvre', () => {
+  it.each(['CC0-1.0', 'CC-BY-4.0', 'CC-BY-SA-4.0', 'CC-BY-3.0', 'CC-BY-SA-3.0'])(
+    'accepte %s',
+    (spdx) => {
+      expect(jugerLicence(spdx, 'oeuvre').statut).toBe('ok');
+    },
+  );
+
+  it.each([
+    ['CC-BY-NC-4.0', 'NC'],
+    ['CC-BY-ND-4.0', 'ND'],
+    ['CC-BY-NC-SA-4.0', 'NC'],
+  ])('refuse %s en nommant la clause %s', (spdx, clause) => {
+    const r = jugerLicence(spdx, 'oeuvre');
+    expect(r.statut).toBe('refuse');
+    expect(r.message).toContain(clause);
+  });
+
+  it('refuse une licence de code pour une œuvre', () => {
+    expect(jugerLicence('MIT', 'oeuvre').statut).toBe('refuse');
+  });
+});
+
+describe('jugerLicence, cas limites', () => {
+  it.each(['NOASSERTION', 'Proprietary', '', '   ', undefined, null])('refuse %j', (spdx) => {
+    expect(jugerLicence(spdx, 'logiciel').statut).toBe('refuse');
+    expect(jugerLicence(spdx, 'oeuvre').statut).toBe('refuse');
+  });
+
+  it('accepte une expression dont chaque terme est accepté', () => {
+    expect(jugerLicence('MIT OR Apache-2.0', 'logiciel').statut).toBe('ok');
+    expect(jugerLicence('(MIT OR Apache-2.0)', 'logiciel').statut).toBe('ok');
+    expect(jugerLicence('CC-BY-4.0 OR CC0-1.0', 'oeuvre').statut).toBe('ok');
+  });
+
+  it('accepte une exception WITH sur une licence acceptée', () => {
+    expect(jugerLicence('GPL-3.0-or-later WITH Classpath-exception-2.0', 'logiciel').statut).toBe('ok');
+  });
+
+  it('refuse une expression dont un terme est refusé', () => {
+    const r = jugerLicence('MIT AND CC-BY-NC-4.0', 'logiciel');
+    expect(r.statut).toBe('refuse');
+    expect(r.message).toContain('NC');
+  });
+
+  it('refuse une nature inconnue', () => {
+    expect(() => jugerLicence('MIT', 'autre')).toThrow();
+  });
+});
