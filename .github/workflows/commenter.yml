@@ -1,0 +1,74 @@
+# Publie le rapport de « Vérifier une proposition » en commentaire de la PR.
+# N'exécute aucun code du dépôt ni de la PR (aucun checkout). L'artefact est traité
+# comme non fiable : une PR peut modifier verifier.yml et produire ce qu'elle veut.
+name: Commenter une proposition
+
+on:
+  workflow_run:
+    workflows: ["Vérifier une proposition"]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+concurrency:
+  group: commenter-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  commenter:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publier le rapport en commentaire
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          MARQUEUR='<!-- vitamin-d-catalogue -->'
+          cd "$(mktemp -d)"
+
+          artefact="$(gh api "repos/$DEPOT/actions/runs/$RUN_ID/artifacts" \
+            --jq '[.artifacts[] | select(.name == "rapport" and .expired == false and .size_in_bytes < 1048576)][0].id // empty')"
+          if [ -z "$artefact" ]; then
+            echo "::notice::Aucun artefact « rapport » exploitable pour ce run : rien à publier."
+            exit 0
+          fi
+          gh api "repos/$DEPOT/actions/artifacts/$artefact/zip" > rapport.zip
+
+          numero="$({ unzip -p rapport.zip numero.txt 2>/dev/null || true; } | head -c 32)"
+          if ! [[ "$numero" =~ ^[1-9][0-9]{0,9}$ ]]; then
+            echo "::warning::numero.txt ne contient pas un numéro de PR : rien à publier."
+            exit 0
+          fi
+          # Un artefact forgé ne doit pas pouvoir commenter une autre PR.
+          sha_pr="$(gh api "repos/$DEPOT/pulls/$numero" --jq '.head.sha' 2>/dev/null || true)"
+          if [ "$sha_pr" != "$HEAD_SHA" ]; then
+            echo "::warning::La PR #$numero ne pointe pas sur $HEAD_SHA : rapport ignoré."
+            exit 0
+          fi
+
+          { unzip -p rapport.zip rapport.md 2>/dev/null || true; } | head -c 240000 > texte.md
+          if [ ! -s texte.md ]; then
+            echo "::notice::Rapport vide : rien à publier."
+            exit 0
+          fi
+          # Texte non fiable : borné à 60 000 caractères, mentions neutralisées, marqueur imposé en tête.
+          jq -Rs --arg marqueur "$MARQUEUR" '
+            (split($marqueur) | join("") | gsub("@"; "@\u200b")) as $texte
+            | { body: ($marqueur + "\n" + (if ($texte | length) > 60000 then $texte[0:60000] + "\n\n*(Rapport tronqué.)*" else $texte end)) }
+          ' texte.md > corps.json
+
+          existant="$(gh api --paginate "repos/$DEPOT/issues/$numero/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- vitamin-d-catalogue -->"))) | .id')"
+          existant="${existant%%$'\n'*}"
+          if [ -n "$existant" ]; then
+            gh api --method PATCH "repos/$DEPOT/issues/comments/$existant" --input corps.json > /dev/null
+          else
+            gh api --method POST "repos/$DEPOT/issues/$numero/comments" --input corps.json > /dev/null
+          fi

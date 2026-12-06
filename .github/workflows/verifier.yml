@@ -1,0 +1,87 @@
+# Relit chaque proposition. Le dépôt reçoit des PR de forks : les scripts qui jugent
+# viennent de la branche de base, la PR n'est lue que comme des données, et le jeton
+# est en lecture seule. Le commentaire est publié par commenter.yml (workflow_run).
+name: Vérifier une proposition
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verifier-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Récupérer la branche de base (les scripts qui jugent)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Récupérer la proposition (lue, jamais exécutée)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Lister les fichiers modifiés
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git -C pr fetch --no-tags --quiet origin "$BASE_SHA"
+          git -C pr diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" > fichiers.txt
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+          package_json_file: base/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: base/.node-version
+          package-manager-cache: false
+
+      - name: Installer les dépendances de la base
+        working-directory: base
+        run: pnpm install --frozen-lockfile
+
+      - name: Vérifier la proposition
+        id: verifier
+        working-directory: base
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AUTEUR: ${{ github.event.pull_request.user.login }}
+          NUMERO: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p ../rapport
+          printf '%s\n' "$NUMERO" > ../rapport/numero.txt
+          set +e
+          node bin/verifier-pr.mjs --base . --pr ../pr --fichiers ../fichiers.txt --auteur "$AUTEUR" --sortie ../rapport/rapport.md
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Envoyer le rapport
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rapport
+          path: rapport/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Conclure
+        env:
+          CODE: ${{ steps.verifier.outputs.code }}
+        run: |
+          if [ "$CODE" != "0" ]; then
+            echo "::error::La vérification a relevé au moins un refus, ou n'a pas abouti (code $CODE) : voir le rapport."
+            exit 1
+          fi
