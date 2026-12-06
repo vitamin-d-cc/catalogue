@@ -12,6 +12,9 @@ const SPDX_GITLAB = {
 
 const NOMS = { github: 'GitHub', gitlab: 'GitLab', codeberg: 'Codeberg' };
 
+/** Taille maximale d'un fichier de licence lu (la GPL-3.0 fait environ 35 Ko). */
+const TAILLE_TEXTE_MAX = 64 * 1024;
+
 const ok = (valeur) => ({ ok: true, valeur });
 const echec = (raison) => ({ ok: false, raison });
 
@@ -111,6 +114,23 @@ export function clientForge(url, { fetch: chercher, jetons = {}, delaiMs = 8000 
     return ok(r.corps.filter((e) => e?.type === 'file' && typeof e.name === 'string').map((e) => e.name));
   }
 
+  /**
+   * Texte d'un fichier à la racine (GitHub : API contents, base64), borné à TAILLE_TEXTE_MAX octets.
+   * L'API ne sert le contenu en JSON que jusqu'à 1 Mo : la réponse lue reste bornée.
+   */
+  async function fichierTexte(nom) {
+    if (type !== 'github') return echec(`fichiers du dépôt non lisibles sur ${forge}`);
+    const r = await lireDepot(`${api}/contents/${encodeURIComponent(nom)}`);
+    if (!r.ok) return r;
+    const c = r.corps;
+    if (c?.type !== 'file' || c.encoding !== 'base64' || typeof c.content !== 'string') {
+      return echec('GitHub : réponse inattendue pour un fichier du dépôt');
+    }
+    if (!(c.size <= TAILLE_TEXTE_MAX)) return echec(`GitHub : fichier trop gros (${c.size} octets)`);
+    const texte = Buffer.from(c.content, 'base64').toString('utf8');
+    return texte.length > TAILLE_TEXTE_MAX ? echec('GitHub : fichier trop gros') : ok(texte);
+  }
+
   async function proprietaire() {
     const r = await lireDepot(api);
     if (!r.ok) return r;
@@ -154,6 +174,7 @@ export function clientForge(url, { fetch: chercher, jetons = {}, delaiMs = 8000 
     licence: type === 'autre' ? indisponible('licence') : licence,
     proprietaire: type === 'autre' ? indisponible('propriétaire') : proprietaire,
     fichiersRacine: type === 'autre' ? indisponible('fichiers du dépôt') : fichiersRacine,
+    fichierTexte: type === 'autre' ? indisponible('fichiers du dépôt') : fichierTexte,
     estMainteneur:
       { github: estMainteneurGithub, gitlab: estProprietaire, codeberg: estProprietaire }[type] ??
       indisponible('liste des mainteneurs'),

@@ -152,6 +152,45 @@ describe('fichiersRacine (repli quand la licence est NOASSERTION)', () => {
   });
 });
 
+describe('fichierTexte (contenu d’un fichier de licence)', () => {
+  const url = 'https://github.com/arcade-d/shardfall';
+  const adresse = (nom) => `${GH}/contents/${encodeURIComponent(nom)}`;
+  const base64 = (t) => Buffer.from(t, 'utf8').toString('base64').replace(/(.{60})/g, '$1\n');
+
+  it('GitHub : contenu décodé (base64 coupé en lignes)', async () => {
+    const texte = 'MIT License\n\nPermission is hereby granted, free of charge, à tous.\n';
+    const f = faux({ [adresse('LICENSE-MIT')]: { type: 'file', encoding: 'base64', size: texte.length, content: base64(texte) } });
+    expect(await clientForge(url, { fetch: f }).fichierTexte('LICENSE-MIT')).toEqual({ ok: true, valeur: texte });
+  });
+  it('nom encodé dans l’adresse', async () => {
+    const f = faux({});
+    await clientForge(url, { fetch: f }).fichierTexte('LICENSE MIT?x');
+    expect(f.appels[0].url).toBe(`${GH}/contents/LICENSE%20MIT%3Fx`);
+  });
+  it('fichier trop gros : ok false, sans décoder', async () => {
+    const f = faux({ [adresse('COPYING')]: { type: 'file', encoding: 'base64', size: 200_000, content: '' } });
+    const r = await clientForge(url, { fetch: f }).fichierTexte('COPYING');
+    expect(r.ok).toBe(false);
+    expect(r.raison).toContain('trop gros');
+  });
+  it.each([[{ type: 'dir' }], [{ type: 'file', encoding: 'none', size: 10 }], [[]]])('réponse inattendue (%j) : ok false', async (corps) => {
+    const r = await clientForge(url, { fetch: faux({ [adresse('LICENSE')]: corps }) }).fichierTexte('LICENSE');
+    expect(r.ok).toBe(false);
+  });
+  it('404 : ok false', async () => {
+    expect(await clientForge(url, { fetch: faux({}) }).fichierTexte('LICENSE')).toEqual({ ok: false, raison: 'GitHub : HTTP 404' });
+  });
+  it('erreur réseau : pas d’exception', async () => {
+    const f = vi.fn(async () => { throw new TypeError('fetch failed'); });
+    expect(await clientForge(url, { fetch: f }).fichierTexte('LICENSE')).toEqual({ ok: false, raison: 'GitHub : injoignable' });
+  });
+  it.each(['https://gitlab.com/a/b', 'https://codeberg.org/a/b', 'https://git.exemple.fr/a/b'])('%s : non lisible, sans appel réseau', async (u) => {
+    const f = faux({});
+    expect((await clientForge(u, { fetch: f }).fichierTexte('LICENSE')).ok).toBe(false);
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
 describe('GitLab', () => {
   const api = 'https://gitlab.com/api/v4/projects/a%2Fb%2Fc?license=true';
   const url = 'https://gitlab.com/a/b/c';

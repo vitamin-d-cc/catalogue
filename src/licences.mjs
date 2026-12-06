@@ -152,3 +152,51 @@ export function fichierDeLicence(terme, noms) {
     return suffixe !== undefined && motifs.has(suffixe);
   });
 }
+
+/**
+ * Phrases caractéristiques du texte de chaque licence (par famille) : un fichier au bon nom ne confirme
+ * une licence que s'il les contient toutes, espaces et retours à la ligne ramenés à une espace, casse comprise.
+ *
+ * | Famille      | Phrases exigées                                                                       |
+ * |--------------|---------------------------------------------------------------------------------------|
+ * | MIT          | « Permission is hereby granted, free of charge »                                      |
+ * | Apache-2.0   | « Apache License » et « Version 2.0 »                                                 |
+ * | BSD-2-Clause | « Redistribution and use in source and binary forms »,                                |
+ * |              | « Redistributions in binary form must reproduce »                                     |
+ * | BSD-3-Clause | les deux précédentes et « Neither the name of »                                       |
+ * | ISC          | « Permission to use, copy, modify, and » et                                           |
+ * |              | « for any purpose with or without fee is hereby granted »                             |
+ * | MPL-2.0      | « Mozilla Public License Version 2.0 »                                                |
+ * | GPL-2.0      | « GNU GENERAL PUBLIC LICENSE » et « Version 2, June 1991 »                            |
+ * | GPL-3.0      | « GNU GENERAL PUBLIC LICENSE » et « Version 3, 29 June 2007 »                         |
+ * | LGPL-2.1     | « GNU LESSER GENERAL PUBLIC LICENSE » et « Version 2.1, February 1999 »               |
+ * | LGPL-3.0     | « GNU LESSER GENERAL PUBLIC LICENSE » et « Version 3, 29 June 2007 »                  |
+ * | AGPL-3.0     | « GNU AFFERO GENERAL PUBLIC LICENSE » et « Version 3, 19 November 2007 »              |
+ *
+ * Toute autre licence n'a pas de signature connue : le repli reste « à juger ».
+ */
+const SIGNATURES = {
+  MIT: ['Permission is hereby granted, free of charge'],
+  'Apache-2.0': ['Apache License', 'Version 2.0'],
+  'BSD-2-Clause': ['Redistribution and use in source and binary forms', 'Redistributions in binary form must reproduce'],
+  'BSD-3-Clause': [
+    'Redistribution and use in source and binary forms',
+    'Redistributions in binary form must reproduce',
+    'Neither the name of',
+  ],
+  ISC: ['Permission to use, copy, modify, and', 'for any purpose with or without fee is hereby granted'],
+  'MPL-2.0': ['Mozilla Public License Version 2.0'],
+  'GPL-2.0': ['GNU GENERAL PUBLIC LICENSE', 'Version 2, June 1991'],
+  'GPL-3.0': ['GNU GENERAL PUBLIC LICENSE', 'Version 3, 29 June 2007'],
+  'LGPL-2.1': ['GNU LESSER GENERAL PUBLIC LICENSE', 'Version 2.1, February 1999'],
+  'LGPL-3.0': ['GNU LESSER GENERAL PUBLIC LICENSE', 'Version 3, 29 June 2007'],
+  'AGPL-3.0': ['GNU AFFERO GENERAL PUBLIC LICENSE', 'Version 3, 19 November 2007'],
+};
+
+/** Vrai si le texte contient les phrases de la licence, faux sinon ; null si la licence n'a pas de signature connue. */
+export function contientLaLicence(terme, texte) {
+  const phrases = SIGNATURES[famille(terme)];
+  if (!phrases) return null;
+  const aplati = String(texte).replace(/\s+/g, ' ');
+  return phrases.every((p) => aplati.includes(p));
+}

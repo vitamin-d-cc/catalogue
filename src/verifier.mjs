@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
 import { Agent, fetch as fetchUndici } from 'undici';
 import { constat } from './constat.mjs';
-import { famille, fichierDeLicence, jugerLicence, moderniser } from './licences.mjs';
+import { contientLaLicence, famille, fichierDeLicence, jugerLicence, moderniser } from './licences.mjs';
 
 const KEVIN = { forge: 'github', login: 'kdelfour' };
 const DELAI_LIEN_MS = 8000;
@@ -29,6 +29,41 @@ function estAuteur(ids, contributeurs, auteurPr) {
 const termes = (expression) =>
   expression.split(/\s+(?:AND|OR)\s+|[()]/).map((t) => t.trim().split(/\s+WITH\s+/)[0]).filter(Boolean);
 
+/**
+ * Repli quand la forge lit NOASSERTION (souvent une double licence) : chaque terme déclaré doit avoir
+ * à la racine un fichier au nom reconnaissable dont le texte contient la phrase caractéristique de sa licence.
+ * Sinon à juger, en citant les fichiers trouvés pour le relecteur.
+ */
+async function licenceParFichiers(fiche, client, jugement) {
+  const fichier = fichierDe(fiche);
+  const aJuger = (message) => constat(fichier, 'licence', 'a_juger', message);
+  const aucune = `Le dépôt ne déclare aucune licence reconnaissable (déclarée ${fiche.licence}).`;
+  const racine = await client.fichiersRacine();
+  if (!racine.ok) return aJuger(`${aucune} Fichiers du dépôt non lisibles : ${racine.raison}.`);
+  const paires = termes(fiche.licence).map((t) => [t, fichierDeLicence(t, racine.valeur)]);
+  if (paires.some(([, nom]) => !nom)) return aJuger(aucune);
+  const trouves = [...new Set(paires.map(([, nom]) => nom))].join(', ');
+  const lus = new Map();
+  const lire = (nom) => {
+    if (!lus.has(nom)) lus.set(nom, client.fichierTexte(nom));
+    return lus.get(nom);
+  };
+  const problemes = await Promise.all(
+    paires.map(async ([terme, nom]) => {
+      const texte = await lire(nom);
+      if (!texte.ok) return `${nom} illisible (${texte.raison})`;
+      const contient = contientLaLicence(terme, texte.valeur);
+      if (contient === null) return `aucune phrase connue pour ${terme}`;
+      return contient ? null : `${nom} ne contient pas le texte de ${terme}`;
+    }),
+  );
+  const restants = problemes.filter(Boolean);
+  if (restants.length === 0) {
+    return constat(fichier, 'licence', 'ok', `Licence confirmée par les fichiers du dépôt (${trouves}). ${jugement.message}`);
+  }
+  return aJuger(`${aucune} Fichiers de licence trouvés à la racine : ${trouves} ; à vérifier : ${restants.join(' ; ')}.`);
+}
+
 async function verifierLicence(fiche, { forge }) {
   const fichier = fichierDe(fiche);
   const jugement = jugerLicence(fiche.licence, fiche.nature);
@@ -41,17 +76,7 @@ async function verifierLicence(fiche, { forge }) {
   if (!lue.ok) {
     return constat(fichier, 'licence', 'a_juger', `Licence du dépôt non vérifiable : ${lue.raison}.`);
   }
-  if (lue.valeur === null) {
-    // NOASSERTION (souvent une double licence) : chaque terme déclaré doit avoir son fichier à la racine.
-    const racine = await client.fichiersRacine();
-    const trouves = racine.ok ? termes(fiche.licence).map((t) => fichierDeLicence(t, racine.valeur)) : [];
-    if (racine.ok && trouves.every(Boolean)) {
-      const noms = [...new Set(trouves)].join(', ');
-      return constat(fichier, 'licence', 'ok', `Licence confirmée par les fichiers du dépôt (${noms}). ${jugement.message}`);
-    }
-    const raison = racine.ok ? '' : ` Fichiers du dépôt non lisibles : ${racine.raison}.`;
-    return constat(fichier, 'licence', 'a_juger', `Le dépôt ne déclare aucune licence reconnaissable (déclarée ${fiche.licence}).${raison}`);
-  }
+  if (lue.valeur === null) return licenceParFichiers(fiche, client, jugement);
   const lueModerne = moderniser(lue.valeur);
   if (termes(fiche.licence).some((t) => famille(t) === famille(lueModerne))) {
     return constat(fichier, 'licence', 'ok', `Licence confirmée par le dépôt. ${jugement.message}`);

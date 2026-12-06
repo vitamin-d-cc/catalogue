@@ -87,20 +87,51 @@ describe('licence', () => {
     expect(c.statut).toBe('refuse');
     expect(ctx.forge).not.toHaveBeenCalled();
   });
-  describe('licence lue NOASSERTION : repli sur les fichiers à la racine', () => {
-    const double = (fichiers) => contexte({ forge: { licence: async () => ok(null), fichiersRacine: async () => fichiers } });
-    it('MIT OR Apache-2.0, LICENSE-MIT et LICENSE-APACHE : ok, fichiers nommés', async () => {
-      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['README.md', 'LICENSE-MIT', 'LICENSE-APACHE'])));
+  describe('licence lue NOASSERTION : repli sur les fichiers à la racine, contenu lu', () => {
+    const TEXTES = {
+      'LICENSE-MIT': 'MIT License\n\nPermission is hereby granted, free of charge, to any person',
+      'LICENSE-APACHE': 'Apache License\nVersion 2.0, January 2004',
+      COPYING: 'GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007',
+      UNLICENSE: 'This is free and unencumbered software released into the public domain.',
+    };
+    const lire = (textes = TEXTES) => vi.fn(async (nom) => (nom in textes ? ok(textes[nom]) : echec('GitHub : HTTP 404')));
+    const double = (fichiers, fichierTexte = lire()) =>
+      contexte({ forge: { licence: async () => ok(null), fichiersRacine: async () => fichiers, fichierTexte } });
+
+    it('MIT OR Apache-2.0, LICENSE-MIT et LICENSE-APACHE au bon contenu : ok, fichiers nommés', async () => {
+      const fichierTexte = lire();
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['README.md', 'LICENSE-MIT', 'LICENSE-APACHE']), fichierTexte));
       expect(c.statut).toBe('ok');
       expect(c.message).toContain('LICENSE-MIT');
       expect(c.message).toContain('LICENSE-APACHE');
+      expect(fichierTexte.mock.calls.map((a) => a[0]).sort()).toEqual(['LICENSE-APACHE', 'LICENSE-MIT']);
     });
-    it('un terme sans fichier : a_juger comme avant', async () => {
-      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['LICENSE-MIT', 'LICENSE'])));
+    it('un fichier au bon nom mais sans la phrase de sa licence : a_juger, fichiers cités', async () => {
+      const textes = { ...TEXTES, 'LICENSE-APACHE': 'Tous droits réservés.' };
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['LICENSE-MIT', 'LICENSE-APACHE']), lire(textes)));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('LICENSE-MIT, LICENSE-APACHE');
+      expect(c.message).toContain('LICENSE-APACHE ne contient pas le texte de Apache-2.0');
+    });
+    it('un terme sans signature connue : a_juger, fichier cité', async () => {
+      const [c] = await verifierSolution(fiche({ licence: 'Unlicense' }), double(ok(['UNLICENSE'])));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('UNLICENSE');
+      expect(c.message).toContain('aucune phrase connue pour Unlicense');
+    });
+    it('contenu illisible : a_juger, raison donnée', async () => {
+      const [c] = await verifierSolution(fiche(), double(ok(['LICENSE-MIT']), lire({})));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('GitHub : HTTP 404');
+    });
+    it('un terme sans fichier : a_juger comme avant, sans lire de contenu', async () => {
+      const fichierTexte = lire();
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['LICENSE-MIT', 'LICENSE']), fichierTexte));
       expect(c.statut).toBe('a_juger');
       expect(c.message).toContain('ne déclare aucune licence reconnaissable');
+      expect(fichierTexte).not.toHaveBeenCalled();
     });
-    it('GPL-3.0-or-later et COPYING : ok', async () => {
+    it('GPL-3.0-or-later et COPYING au bon contenu : ok', async () => {
       const [c] = await verifierSolution(fiche({ licence: 'GPL-3.0-or-later' }), double(ok(['COPYING'])));
       expect(c.statut).toBe('ok');
     });
