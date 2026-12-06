@@ -26,6 +26,10 @@ describe('reconnaissance de l’adresse', () => {
     ['https://gitlab.com/a/b/c', 'gitlab', 'a/b/c'],
     ['https://codeberg.org/a/b', 'codeberg', 'a/b'],
     ['https://git.exemple.fr/a/b', 'autre', 'a/b'],
+    ['https://github.com/a/b/tree/main', 'github', 'a/b'],
+    ['https://codeberg.org/a/b/src/branch/main', 'codeberg', 'a/b'],
+    ['https://gitlab.com/g/s/p/-/tree/main', 'gitlab', 'g/s/p'],
+    ['https://gitlab.com/g/s/p.git', 'gitlab', 'g/s/p'],
   ])('%s', (url, type, depot) => {
     const f = clientForge(url, { fetch: faux({}) });
     expect(f.type).toBe(type);
@@ -93,6 +97,18 @@ describe('GitHub', () => {
       expect(await clientForge(url, { fetch: f }).estMainteneur('Alice')).toEqual({ ok: true, valeur: false });
     });
 
+    it('dépôt vide (204 sur contributors) : faux', async () => {
+      const f = faux({ [membre]: 404, [contrib]: 204 });
+      expect(await clientForge(url, { fetch: f }).estMainteneur('Alice')).toEqual({ ok: true, valeur: false });
+    });
+
+    it.each([403, 429])('HTTP %i sur public_members : ok false', async (code) => {
+      const f = faux({ [membre]: code });
+      const r = await clientForge(url, { fetch: f }).estMainteneur('Alice');
+      expect(r.ok).toBe(false);
+      expect(r.raison).toContain(String(code));
+    });
+
     it('échec de lecture : ok false', async () => {
       const f = faux({ [membre]: 404, [contrib]: 403 });
       const r = await clientForge(url, { fetch: f }).estMainteneur('Alice');
@@ -116,6 +132,30 @@ describe('GitLab', () => {
     expect((await clientForge(url, { fetch: f }).licence()).ok).toBe(false);
   });
 
+  const brut = 'https://gitlab.com/api/v4/projects/a%2Fb%2Fc';
+
+  it('estMainteneur : vrai pour le propriétaire d’un espace personnel, sans casse', async () => {
+    const f = faux({ [brut]: { namespace: { kind: 'user', path: 'Alice' } } });
+    expect(await clientForge(url, { fetch: f }).estMainteneur('alice')).toEqual({ ok: true, valeur: true });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('estMainteneur : à juger pour un groupe ou un autre login', async () => {
+    const groupe = faux({ [brut]: { namespace: { kind: 'group', path: 'alice' } } });
+    expect((await clientForge(url, { fetch: groupe }).estMainteneur('alice')).ok).toBe(false);
+    const autre = faux({ [brut]: { namespace: { kind: 'user', path: 'bob' } } });
+    expect((await clientForge(url, { fetch: autre }).estMainteneur('alice')).ok).toBe(false);
+  });
+
+  it.each([403, 429])('HTTP %i : ok false nommant GitLab', async (code) => {
+    const r = await clientForge(url, { fetch: faux({ [api]: code, [brut]: code }) }).licence();
+    expect(r.ok).toBe(false);
+    expect(r.raison).toContain('GitLab');
+    expect(r.raison).toContain(String(code));
+    const m = await clientForge(url, { fetch: faux({ [brut]: code }) }).estMainteneur('x');
+    expect(m.raison).toContain(String(code));
+  });
+
   it('lit le propriétaire (espace de noms)', async () => {
     const f = faux({ 'https://gitlab.com/api/v4/projects/a%2Fb%2Fc': { namespace: { full_path: 'a/b' } } });
     expect(await clientForge(url, { fetch: f }).proprietaire()).toEqual({ ok: true, valeur: 'a/b' });
@@ -130,6 +170,22 @@ describe('Codeberg', () => {
       ok: false,
       raison: 'licence non lisible sur Codeberg',
     });
+  });
+
+  const repo = 'https://codeberg.org/api/v1/repos/a/b';
+
+  it('estMainteneur : vrai pour le propriétaire, sans casse ; sinon à juger', async () => {
+    const f = faux({ [repo]: { owner: { login: 'Alice' } } });
+    const c = clientForge(url, { fetch: f });
+    expect(await c.estMainteneur('alice')).toEqual({ ok: true, valeur: true });
+    expect((await c.estMainteneur('bob')).ok).toBe(false);
+  });
+
+  it.each([403, 429])('HTTP %i : ok false nommant Codeberg', async (code) => {
+    const r = await clientForge(url, { fetch: faux({ [repo]: code }) }).proprietaire();
+    expect(r.ok).toBe(false);
+    expect(r.raison).toContain('Codeberg');
+    expect(r.raison).toContain(String(code));
   });
 
   it('lit le propriétaire', async () => {
@@ -180,6 +236,20 @@ describe('pannes', () => {
     expect(r.ok).toBe(false);
     expect(r.raison).toContain('délai dépassé');
     expect(r.raison).toContain('GitHub');
+  });
+
+  it('délai dépassé pendant la lecture du corps', async () => {
+    const f = vi.fn(async (u, { signal }) => {
+      const corps = new ReadableStream({
+        start(ctrl) {
+          signal.addEventListener('abort', () => ctrl.error(signal.reason));
+        },
+      });
+      return new Response(corps, { status: 200 });
+    });
+    const r = await clientForge(url, { fetch: f, delaiMs: 20 }).licence();
+    expect(r.ok).toBe(false);
+    expect(r.raison).toContain('délai dépassé');
   });
 
   it('erreur réseau : pas d’exception', async () => {

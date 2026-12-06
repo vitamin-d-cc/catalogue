@@ -23,15 +23,13 @@ function analyser(url) {
   } catch {
     return { type: 'autre', depot: String(url) };
   }
-  const depot = adresse.pathname
-    .replace(/^\/+|\/+$/g, '')
-    .replace(/\.git$/, '')
-    .replace(/\/+$/, '');
+  const nettoyer = (chemin) => chemin.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '');
   const hote = adresse.hostname.toLowerCase().replace(/^www\./, '');
-  if (hote === 'github.com') return { type: 'github', depot };
-  if (hote === 'gitlab.com') return { type: 'gitlab', depot };
-  if (hote === 'codeberg.org') return { type: 'codeberg', depot };
-  return { type: 'autre', depot };
+  const deuxSegments = () => nettoyer(adresse.pathname.split('/').filter(Boolean).slice(0, 2).join('/'));
+  if (hote === 'github.com') return { type: 'github', depot: deuxSegments() };
+  if (hote === 'codeberg.org') return { type: 'codeberg', depot: deuxSegments() };
+  if (hote === 'gitlab.com') return { type: 'gitlab', depot: nettoyer(adresse.pathname.split('/-/')[0]) };
+  return { type: 'autre', depot: nettoyer(adresse.pathname) };
 }
 
 /**
@@ -62,7 +60,10 @@ export function clientForge(url, { fetch: chercher, jetons = {}, delaiMs = 8000 
     if (!json) return { ok: true, statut: reponse.status };
     try {
       return { ok: true, statut: reponse.status, corps: await reponse.json() };
-    } catch {
+    } catch (e) {
+      if (e?.name === 'TimeoutError' || e?.name === 'AbortError') {
+        return echec(`${forge} : délai dépassé (${delaiMs} ms)`);
+      }
       return echec(`${forge} : réponse JSON invalide (HTTP ${reponse.status})`);
     }
   }
@@ -116,12 +117,26 @@ export function clientForge(url, { fetch: chercher, jetons = {}, delaiMs = 8000 
     const membre = await lire(`https://api.github.com/orgs/${org}/public_members/${encodeURIComponent(login)}`, { json: false });
     if (!membre.ok) return membre;
     if (membre.statut === 204) return ok(true);
-    const contributeurs = await lireDepot(`${api}/contributors?per_page=100`);
+    const contributeurs = await lire(`${api}/contributors?per_page=100`);
     if (!contributeurs.ok) return contributeurs;
+    if (contributeurs.statut === 204) return ok(false); // dépôt vide
+    if (contributeurs.statut !== 200) return echec(`GitHub : HTTP ${contributeurs.statut}`);
     if (!Array.isArray(contributeurs.corps)) {
       return echec('GitHub : réponse inattendue pour les contributeurs');
     }
     return ok(contributeurs.corps.some((c) => c?.login?.toLowerCase() === minuscule));
+  }
+
+  /** GitLab (espace de noms personnel) et Codeberg : seul le propriétaire est vérifiable. */
+  async function estProprietaire(login) {
+    const r = await lireDepot(api);
+    if (!r.ok) return r;
+    const minuscule = login.toLowerCase();
+    const proprio =
+      type === 'gitlab'
+        ? r.corps?.namespace?.kind === 'user' && r.corps.namespace.path?.toLowerCase() === minuscule
+        : r.corps?.owner?.login?.toLowerCase() === minuscule;
+    return proprio ? ok(true) : echec(`${login} n'est pas le propriétaire sur ${forge} : mainteneurs non lisibles`);
   }
 
   return {
@@ -130,6 +145,7 @@ export function clientForge(url, { fetch: chercher, jetons = {}, delaiMs = 8000 
     licence: type === 'autre' ? indisponible('licence') : licence,
     proprietaire: type === 'autre' ? indisponible('propriétaire') : proprietaire,
     estMainteneur:
-      type === 'github' ? estMainteneurGithub : indisponible('liste des mainteneurs'),
+      { github: estMainteneurGithub, gitlab: estProprietaire, codeberg: estProprietaire }[type] ??
+      indisponible('liste des mainteneurs'),
   };
 }
