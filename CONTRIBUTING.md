@@ -23,7 +23,7 @@ Licences acceptées, précisément :
 ## Deux façons de proposer
 
 1. **Une pull request sur ce dépôt.** Forker le dépôt, ajouter sa fiche contributeur (la première fois), la fiche de la solution et ses médias, puis ouvrir la PR **depuis le compte qui est propriétaire ou mainteneur du dépôt de code** de la solution : c'est ce compte que la CI compare au dépôt.
-2. **Le formulaire** [vitamin-d.cc/proposer](https://vitamin-d.cc/proposer/), pour qui ne connaît pas GitHub. Les mêmes vérifications sont faites, et la PR est ouverte au nom de Vitamin D, en citant le proposant.
+2. **Sans compte GitHub :** écrire depuis [vitamin-d.cc/ecrire](https://vitamin-d.cc/ecrire/), en donnant l'adresse du dépôt de la solution ou de la page de l'œuvre. La proposition suit les mêmes règles et la même relecture ; la PR est ouverte au nom de Vitamin D, en citant le proposant.
 
 Une PR ne touche que `solutions/`, `contributeurs/` et `medias/`. Le reste (scripts, schémas, CI) est l'outillage du catalogue : l'outillage du dépôt ne se modifie pas par une proposition, ouvrir une issue pour en discuter. La CI refuse toute autre modification avec ce message ; seules les PR de Kevin en sont exemptées.
 
