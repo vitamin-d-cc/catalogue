@@ -78,9 +78,14 @@ jobs:
           if-no-files-found: error
 
       - name: Conclure
+        working-directory: base
         env:
           CODE: ${{ steps.verifier.outputs.code }}
         run: |
+          if [ ! -s ../rapport/rapport.md ]; then
+            echo "::error::Le rapport de vérification est absent ou vide (code $CODE)."
+            exit 1
+          fi
           if [ "$CODE" != "0" ]; then
             echo "::error::La vérification a relevé au moins un refus, ou n'a pas abouti (code $CODE) : voir le rapport."
             exit 1
