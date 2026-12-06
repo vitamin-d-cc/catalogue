@@ -6,7 +6,7 @@
   "description": "Catalogue Vitamin D : fiches YAML de solutions libres, validation et index.",
   "license": "MIT",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.2"
   },
   "scripts": {
     "test": "vitest run"

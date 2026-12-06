@@ -12,7 +12,5 @@ auteurs:
 licence: MIT
 code: https://github.com/systm-d/stoat_github_notify
 plateformes:
-  - linux
-  - macos
-  - windows
+  - ci
 ajoutee_le: 2026-12-06

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jugerLicence } from '../src/licences.mjs';
+import { contientLaLicence, fichierDeLicence, jugerLicence } from '../src/licences.mjs';
 
 describe('jugerLicence, logiciel', () => {
   it.each(['MIT', 'Apache-2.0', 'GPL-3.0-or-later', 'AGPL-3.0-only', 'MPL-2.0'])(
@@ -90,5 +90,73 @@ describe('jugerLicence, cas limites', () => {
 
   it('refuse une nature inconnue', () => {
     expect(() => jugerLicence('MIT', 'autre')).toThrow();
+  });
+});
+
+describe('fichierDeLicence (repli NOASSERTION)', () => {
+  it.each([
+    ['MIT', 'LICENSE-MIT'],
+    ['MIT', 'LICENSE.MIT'],
+    ['MIT', 'license-mit.md'],
+    ['MIT', 'MIT-LICENSE.txt'],
+    ['MIT', 'LICENCE-MIT'],
+    ['Apache-2.0', 'LICENSE-APACHE'],
+    ['Apache-2.0', 'LICENSE-APACHE-2.0'],
+    ['Apache-2.0', 'LICENSE.apache2'],
+    ['Apache-2.0', 'LICENSE-APACHE.txt'],
+    ['BSD-3-Clause', 'LICENSE-BSD-3-Clause'],
+    ['MPL-2.0', 'LICENSE-MPL'],
+    ['GPL-3.0-or-later', 'COPYING'],
+    ['GPL-3.0-only', 'LICENSE-GPL'],
+    ['GPL-2.0-or-later', 'COPYING.md'],
+    ['LGPL-3.0-or-later', 'COPYING.LESSER'],
+    ['Unlicense', 'UNLICENSE'],
+  ])('%s reconnue dans %s', (terme, nom) => {
+    expect(fichierDeLicence(terme, ['README.md', nom])).toBe(nom);
+  });
+
+  it.each([
+    ['MIT', 'LICENSE'],
+    ['MIT', 'LICENSE.md'],
+    ['MIT', 'COPYING'],
+    ['MIT', 'LICENSE-MITX'],
+    ['Apache-2.0', 'LICENSE-MIT'],
+    ['GPL-3.0-only', 'COPYING.LESSER'],
+    ['GPL-3.0-only', 'LICENSE-AGPL'],
+    ['MIT', 'README.md'],
+  ])('%s non reconnue dans %s', (terme, nom) => {
+    expect(fichierDeLicence(terme, [nom])).toBeUndefined();
+  });
+});
+
+describe('contientLaLicence (phrase caractéristique)', () => {
+  const MIT = 'MIT License\n\nCopyright (c) 2026 X\n\nPermission is hereby granted, free of\n  charge, to any person obtaining a copy';
+  const APACHE = '                                 Apache License\n                           Version 2.0, January 2004';
+  const GPL3 = '                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007';
+  it.each([
+    ['MIT', MIT],
+    ['Apache-2.0', APACHE],
+    ['GPL-3.0-or-later', GPL3],
+    ['GPL-3.0-only', GPL3],
+    ['BSD-3-Clause', 'Redistribution and use in source and binary forms, with or without modification, are permitted. Redistributions in binary form must reproduce the above. Neither the name of the copyright holder'],
+    ['ISC', 'Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted'],
+    ['MPL-2.0', 'Mozilla Public License Version 2.0\n=================================='],
+    ['AGPL-3.0-only', 'GNU AFFERO GENERAL PUBLIC LICENSE\n Version 3, 19 November 2007'],
+    ['LGPL-3.0-or-later', 'GNU LESSER GENERAL PUBLIC LICENSE\n Version 3, 29 June 2007'],
+  ])('%s : phrase trouvée (retours à la ligne compris)', (terme, texte) => {
+    expect(contientLaLicence(terme, texte)).toBe(true);
+  });
+  it.each([
+    ['MIT', APACHE],
+    ['Apache-2.0', MIT],
+    ['Apache-2.0', 'Apache License, Version 1.1'],
+    ['GPL-3.0-only', 'GNU LESSER GENERAL PUBLIC LICENSE Version 3, 29 June 2007'],
+    ['BSD-3-Clause', 'Redistribution and use in source and binary forms. Redistributions in binary form must reproduce the above.'],
+    ['MIT', 'Ceci est la licence MIT, promis.'],
+  ])('%s : phrase absente', (terme, texte) => {
+    expect(contientLaLicence(terme, texte)).toBe(false);
+  });
+  it.each(['Unlicense', 'Zlib', 'LicenseRef-x'])('%s : pas de signature connue, null', (terme) => {
+    expect(contientLaLicence(terme, 'This is free and unencumbered software')).toBeNull();
   });
 });

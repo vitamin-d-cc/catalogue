@@ -8,13 +8,22 @@ import { constat } from '../src/constat.mjs';
 import { clientForge } from '../src/forges.mjs';
 import { rendreRapport } from '../src/rapport.mjs';
 import { validerDepot } from '../src/valider.mjs';
-import { fermerReseau, verifierContributeur, verifierRetrait, verifierSolution } from '../src/verifier.mjs';
+import { estKevin, fermerReseau, verifierContributeur, verifierRetrait, verifierSolution } from '../src/verifier.mjs';
 
 const PERIMETRE = ['solutions/', 'contributeurs/', 'medias/'];
 const USAGE =
   'Usage : node bin/verifier-pr.mjs --base <racine de la base> --pr <racine de la PR> --fichiers <liste.txt> --auteur <login> --sortie <rapport.md>';
 
 const refusPerimetre = (fichier, message) => constat(fichier, 'perimetre', 'refuse', message);
+const REFUS_OUTILLAGE = 'L’outillage du dépôt ne se modifie pas par une proposition : ouvrir une issue.';
+
+/**
+ * Texte non fiable (noms de fichiers, messages) écrit dans le journal du workflow : %, \r et \n
+ * sont échappés comme le fait GitHub, de sorte qu'aucune ligne n'en commence une commande « :: ».
+ */
+export function neutraliser(texte) {
+  return String(texte).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
 
 /** Chemin relatif tel que git l'écrit : ni absolu, ni segment vide, « . » ou « .. », ni caractère de contrôle. */
 function nomValide(fichier) {
@@ -45,17 +54,23 @@ async function passeParUnLien(racine, relatif) {
   return false;
 }
 
-/** Outils réels : forges avec le jeton du workflow (lecture seule), liens vérifiés. */
+/**
+ * Outils réels : forges avec le jeton du workflow (lecture seule), liens vérifiés.
+ * Pas de `fetch` pour les liens : src/verifier.mjs prend alors le fetch d'undici avec son
+ * Agent à connect.lookup filtrant (adresses épinglées).
+ */
 function outilsReseau() {
   return {
     verifierLiens: true,
-    fetch,
     forge: (url) => clientForge(url, { fetch, jetons: { github: process.env.GITHUB_TOKEN } }),
   };
 }
 
-/** Périmètre et liens symboliques ; `sur` vaut faux si l'arborescence de la PR ne doit pas être lue. */
-async function controlerFichiers(pr, fichiers) {
+/**
+ * Périmètre et liens symboliques ; `sur` vaut faux si l'arborescence de la PR ne doit pas être lue.
+ * Une PR de Kevin peut modifier l'outillage (l'auteur d'une PR est authentifié par GitHub).
+ */
+async function controlerFichiers(pr, fichiers, auteurPr) {
   const constats = [];
   let sur = true;
   for (const fichier of fichiers) {
@@ -64,7 +79,11 @@ async function controlerFichiers(pr, fichiers) {
       continue;
     }
     if (!PERIMETRE.some((p) => fichier.startsWith(p))) {
-      constats.push(refusPerimetre(fichier, 'Modification de l’outillage : à faire par une PR de Kevin.'));
+      constats.push(
+        auteurPr && estKevin(auteurPr)
+          ? constat(fichier, 'perimetre', 'ok', 'Outillage modifié par Kevin.')
+          : refusPerimetre(fichier, REFUS_OUTILLAGE),
+      );
     }
     if (await passeParUnLien(pr, fichier)) {
       sur = false;
@@ -99,7 +118,7 @@ async function repartir(pr, fichiers) {
  * la validation structurelle porte sur tout le dépôt de la PR.
  */
 export async function verifierPr({ base, pr, fichiers, auteurPr, outils = outilsReseau() }) {
-  const controle = await controlerFichiers(pr, fichiers);
+  const controle = await controlerFichiers(pr, fichiers, auteurPr);
   if (!controle.sur) return controle.constats;
 
   const [depotBase, depotPr] = await Promise.all([chargerDepot(base), chargerDepot(pr)]);
@@ -153,7 +172,7 @@ async function main(argv) {
   await mkdir(path.dirname(path.resolve(args.sortie)), { recursive: true });
   await writeFile(args.sortie, rendreRapport(constats));
   const refus = constats.filter((c) => c.statut === 'refuse');
-  for (const c of refus) console.error(`${c.fichier} [${c.regle}] : ${c.message}`);
+  for (const c of refus) console.error(`Refus : ${neutraliser(c.fichier)} [${c.regle}] : ${neutraliser(c.message)}`);
   return refus.length > 0 ? 1 : 0;
 }
 

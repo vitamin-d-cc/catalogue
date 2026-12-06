@@ -10,3 +10,6 @@
 /test/ @kdelfour
 /package.json @kdelfour
 /pnpm-lock.yaml @kdelfour
+/vitest.config.mjs @kdelfour
+/LICENSE @kdelfour
+/LICENSE-donnees @kdelfour

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
-import { Agent } from 'undici';
+import { Agent, fetch as fetchUndici } from 'undici';
 import { afterEach } from 'vitest';
 import { creerLookupPublic, fermerReseau, verifierContributeur, verifierRetrait, verifierSolution } from '../src/verifier.mjs';
 
@@ -18,10 +18,11 @@ function fiche(extra = {}) {
 const contributeurs = new Map([
   ['alice', { id: 'alice', forge: 'github', identifiant: 'Alice' }],
   ['bob', { id: 'bob', forge: 'github', identifiant: 'bob' }],
+  ['kdelfour', { id: 'kdelfour', forge: 'github', identifiant: 'kdelfour' }],
 ]);
 
 function contexte({ forge = {}, ...reste } = {}) {
-  const client = { type: 'github', licence: async () => ok('MIT'), estMainteneur: async () => ok(true), ...forge };
+  const client = { type: 'github', licence: async () => ok('MIT'), estMainteneur: async () => ok(true), fichiersRacine: async () => ok([]), ...forge };
   const fabrique = vi.fn(() => client);
   return { contributeurs, contributeursAvant: contributeurs, forge: fabrique, verifierLiens: false, fetch: vi.fn(), resoudre: publique, dispatcher: dispatcheur, ...reste };
 }
@@ -86,6 +87,69 @@ describe('licence', () => {
     expect(c.statut).toBe('refuse');
     expect(ctx.forge).not.toHaveBeenCalled();
   });
+  describe('licence lue NOASSERTION : repli sur les fichiers à la racine, contenu lu', () => {
+    const TEXTES = {
+      'LICENSE-MIT': 'MIT License\n\nPermission is hereby granted, free of charge, to any person',
+      'LICENSE-APACHE': 'Apache License\nVersion 2.0, January 2004',
+      COPYING: 'GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007',
+      UNLICENSE: 'This is free and unencumbered software released into the public domain.',
+    };
+    const lire = (textes = TEXTES) => vi.fn(async (nom) => (nom in textes ? ok(textes[nom]) : echec('GitHub : HTTP 404')));
+    const double = (fichiers, fichierTexte = lire()) =>
+      contexte({ forge: { licence: async () => ok(null), fichiersRacine: async () => fichiers, fichierTexte } });
+
+    it('MIT OR Apache-2.0, LICENSE-MIT et LICENSE-APACHE au bon contenu : ok, fichiers nommés', async () => {
+      const fichierTexte = lire();
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['README.md', 'LICENSE-MIT', 'LICENSE-APACHE']), fichierTexte));
+      expect(c.statut).toBe('ok');
+      expect(c.message).toContain('LICENSE-MIT');
+      expect(c.message).toContain('LICENSE-APACHE');
+      expect(fichierTexte.mock.calls.map((a) => a[0]).sort()).toEqual(['LICENSE-APACHE', 'LICENSE-MIT']);
+    });
+    it('un fichier au bon nom mais sans la phrase de sa licence : a_juger, fichiers cités', async () => {
+      const textes = { ...TEXTES, 'LICENSE-APACHE': 'Tous droits réservés.' };
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['LICENSE-MIT', 'LICENSE-APACHE']), lire(textes)));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('LICENSE-MIT, LICENSE-APACHE');
+      expect(c.message).toContain('LICENSE-APACHE ne contient pas le texte de Apache-2.0');
+    });
+    it('un terme sans signature connue : a_juger, fichier cité', async () => {
+      const [c] = await verifierSolution(fiche({ licence: 'Unlicense' }), double(ok(['UNLICENSE'])));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('UNLICENSE');
+      expect(c.message).toContain('aucune phrase connue pour Unlicense');
+    });
+    it('contenu illisible : a_juger, raison donnée', async () => {
+      const [c] = await verifierSolution(fiche(), double(ok(['LICENSE-MIT']), lire({})));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('GitHub : HTTP 404');
+    });
+    it('un terme sans fichier : a_juger comme avant, sans lire de contenu', async () => {
+      const fichierTexte = lire();
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['LICENSE-MIT', 'LICENSE']), fichierTexte));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('ne déclare aucune licence reconnaissable');
+      expect(fichierTexte).not.toHaveBeenCalled();
+    });
+    it('GPL-3.0-or-later et COPYING au bon contenu : ok', async () => {
+      const [c] = await verifierSolution(fiche({ licence: 'GPL-3.0-or-later' }), double(ok(['COPYING'])));
+      expect(c.statut).toBe('ok');
+    });
+    it('seulement un LICENSE ambigu : a_juger', async () => {
+      const [c] = await verifierSolution(fiche(), double(ok(['LICENSE'])));
+      expect(c.statut).toBe('a_juger');
+    });
+    it('racine illisible : a_juger, raison donnée', async () => {
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(echec('GitHub : HTTP 403')));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('GitHub : HTTP 403');
+    });
+    it('pas de repli quand la forge lit une licence', async () => {
+      const fichiersRacine = vi.fn(async () => ok([]));
+      await verifierSolution(fiche(), contexte({ forge: { fichiersRacine } }));
+      expect(fichiersRacine).not.toHaveBeenCalled();
+    });
+  });
   it('œuvre sans code : a_juger', async () => {
     const f = fiche({ nature: 'oeuvre', licence: 'CC-BY-4.0', code: undefined, plateformes: undefined, formats: ['pdf'] });
     const ctx = contexte();
@@ -130,6 +194,20 @@ describe('identité, nouvelle fiche', () => {
     const [c] = await identite(f, contexte(pr('alice')));
     expect(c.statut).toBe('a_juger');
   });
+  it('un co-auteur listé autre que l’auteur de la PR : a_juger, co-auteur nommé', async () => {
+    const [c] = await identite(fiche({ auteurs: ['alice', 'bob'] }), contexte(pr('alice')));
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('co-auteur non confirmé : bob');
+  });
+  it('plusieurs co-auteurs non confirmés : tous nommés', async () => {
+    const [c] = await identite(fiche({ auteurs: ['bob', 'alice', 'kdelfour'] }), contexte(pr('alice')));
+    expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('co-auteur non confirmé : bob, kdelfour');
+  });
+  it('kdelfour ouvre la PR : ses co-auteurs ne sont pas à confirmer', async () => {
+    const [c] = await identite(fiche({ auteurs: ['kdelfour', 'bob'] }), contexte(pr('kdelfour')));
+    expect(c.statut).toBe('ok');
+  });
 });
 
 describe('identité, fiche modifiée', () => {
@@ -158,9 +236,76 @@ describe('identité, fiche modifiée', () => {
     const [c] = await identite(fiche({ auteurs: ['alice', 'bob'] }), contexte({ auteurPr: { forge: 'github', login: 'bob' } }));
     expect(c.statut).toBe('a_juger');
   });
-  it('un auteur retiré par la PR elle-même compte encore', async () => {
-    const [c] = await identite(fiche({ auteurs: ['bob'] }), contexte({ auteurPr: { forge: 'github', login: 'alice' } }));
+  it('un auteur qui se retire lui-même de la fiche : ok', async () => {
+    const [c] = regle(await verifierSolution(fiche({ auteurs: ['bob'] }), { ...contexte({ auteurPr: { forge: 'github', login: 'alice' } }), avant: fiche({ auteurs: ['alice', 'bob'] }) }), 'identite');
     expect(c.statut).toBe('ok');
+  });
+
+  describe('auteurs changés', () => {
+    const par = (login) => ({ auteurPr: { forge: 'github', login } });
+    const changer = async (avantAuteurs, apresAuteurs, login) =>
+      regle(await verifierSolution(fiche({ auteurs: apresAuteurs }), { ...contexte(par(login)), avant: fiche({ auteurs: avantAuteurs }) }), 'identite')[0];
+
+    it('auteur ajouté : co-auteur non confirmé, a_juger', async () => {
+      const c = await changer(['alice'], ['alice', 'bob'], 'alice');
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('co-auteur non confirmé : bob');
+    });
+    it('auteur retiré par un autre : a_juger', async () => {
+      const c = await changer(['alice', 'bob'], ['alice'], 'alice');
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('auteur retiré : bob');
+    });
+    it('ajout et retrait : les deux nommés', async () => {
+      const c = await changer(['alice', 'bob'], ['alice', 'kdelfour'], 'alice');
+      expect(c.message).toContain('co-auteur non confirmé : kdelfour');
+      expect(c.message).toContain('auteur retiré : bob');
+    });
+    it('kdelfour ajoute ou retire des auteurs : ok', async () => {
+      expect((await changer(['alice'], ['alice', 'bob'], 'kdelfour')).statut).toBe('ok');
+      expect((await changer(['alice', 'bob'], ['bob'], 'kdelfour')).statut).toBe('ok');
+    });
+    it('auteurs inchangés, ordre changé : ok', async () => {
+      expect((await changer(['alice', 'bob'], ['bob', 'alice'], 'alice')).statut).toBe('ok');
+    });
+  });
+
+  describe('code changé', () => {
+    const nouveau = 'https://github.com/alice/autre';
+    const alice = { auteurPr: { forge: 'github', login: 'alice' } };
+    it('mainteneur du nouveau dépôt : ok, vérifié sur le nouveau dépôt', async () => {
+      const estMainteneur = vi.fn(async () => ok(true));
+      const ctx = contexte({ ...alice, forge: { estMainteneur } });
+      const [c] = await identite(fiche({ code: nouveau }), ctx);
+      expect(c.statut).toBe('ok');
+      expect(ctx.forge).toHaveBeenCalledWith(nouveau);
+      expect(estMainteneur).toHaveBeenCalledWith('alice');
+    });
+    it('non mainteneur du nouveau dépôt : a_juger', async () => {
+      const [c] = await identite(fiche({ code: nouveau }), contexte({ ...alice, forge: { estMainteneur: async () => ok(false) } }));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('nouveau dépôt');
+    });
+    it('nouveau dépôt illisible : a_juger', async () => {
+      const [c] = await identite(fiche({ code: nouveau }), contexte({ ...alice, forge: { estMainteneur: async () => echec('HTTP 403') } }));
+      expect(c.statut).toBe('a_juger');
+    });
+    it('nouveau dépôt sur une autre forge : a_juger', async () => {
+      const [c] = await identite(fiche({ code: 'https://codeberg.org/alice/exemple' }), contexte({ ...alice, forge: { type: 'codeberg' } }));
+      expect(c.statut).toBe('a_juger');
+    });
+    it('kdelfour aussi est revérifié sur le nouveau dépôt', async () => {
+      const estMainteneur = vi.fn(async () => ok(false));
+      const [c] = await identite(fiche({ code: nouveau }), contexte({ auteurPr: { forge: 'github', login: 'kdelfour' }, forge: { estMainteneur } }));
+      expect(c.statut).toBe('a_juger');
+      expect(estMainteneur).toHaveBeenCalledWith('kdelfour');
+    });
+    it('un tiers reste a_juger sans appel à la forge', async () => {
+      const estMainteneur = vi.fn(async () => ok(true));
+      const [c] = await identite(fiche({ code: nouveau }), contexte({ auteurPr: { forge: 'github', login: 'mallory' }, forge: { estMainteneur } }));
+      expect(c.statut).toBe('a_juger');
+      expect(estMainteneur).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -196,9 +341,17 @@ describe('verifierContributeur', () => {
   const alice = { id: 'alice', forge: 'github', identifiant: 'alice' };
   const mallory = { id: 'alice', forge: 'github', identifiant: 'mallory' };
   const ctx = (login) => contexte({ auteurPr: { forge: 'github', login } });
-  it('nouveau fichier : ok', () => {
-    const [c] = verifierContributeur(undefined, alice, ctx('n-importe-qui'));
+  it('nouveau fichier ouvert par son titulaire, sans casse : ok', () => {
+    const [c] = verifierContributeur(undefined, alice, ctx('ALICE'));
     expect(c).toMatchObject({ fichier: 'contributeurs/alice.yml', regle: 'identite', statut: 'ok' });
+  });
+  it('nouveau fichier ouvert par kdelfour : ok', () => expect(verifierContributeur(undefined, alice, ctx('kdelfour'))[0].statut).toBe('ok'));
+  it('nouveau fichier ouvert par un autre compte : a_juger', () => {
+    const [c] = verifierContributeur(undefined, alice, ctx('n-importe-qui'));
+    expect(c).toMatchObject({ fichier: 'contributeurs/alice.yml', regle: 'identite', statut: 'a_juger' });
+  });
+  it.each(['gitlab', 'codeberg', 'autre'])('nouveau fichier forge: %s, même identifiant : a_juger', (forge) => {
+    expect(verifierContributeur(undefined, { ...alice, forge }, ctx('alice'))[0].statut).toBe('a_juger');
   });
   it('modifié par lui-même : ok', () => expect(verifierContributeur(alice, { ...alice, nom: 'x' }, ctx('Alice'))[0].statut).toBe('ok'));
   it('modifié par kdelfour : ok', () => expect(verifierContributeur(alice, mallory, ctx('kdelfour'))[0].statut).toBe('ok'));
@@ -439,6 +592,14 @@ describe('intégration : vrai serveur local, fetch et Agent d’undici', () => {
     const port = await demarrer();
     const [c] = regle(await verifier(port), 'liens');
     expect(c.statut).toBe('a_juger');
+    expect(c.message).toContain('adresse non publique');
+    expect(connexions).toBe(0);
+  });
+
+  it('le fetch d’undici passé dans le contexte reçoit aussi l’Agent filtrant', async () => {
+    const port = await demarrer();
+    const { dispatcher: _d, ...ctx } = contexte({ verifierLiens: true, fetch: fetchUndici });
+    const [c] = regle(await verifierSolution(sansLiens({ site: `https://localhost:${port}/` }), ctx), 'liens');
     expect(c.message).toContain('adresse non publique');
     expect(connexions).toBe(0);
   });

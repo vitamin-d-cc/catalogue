@@ -118,7 +118,8 @@
           "macos",
           "windows",
           "web",
-          "terminal"
+          "terminal",
+          "ci"
         ]
       }
     },

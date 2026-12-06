@@ -25,7 +25,7 @@ Licences acceptées, précisément :
 1. **Une pull request sur ce dépôt.** Forker le dépôt, ajouter sa fiche contributeur (la première fois), la fiche de la solution et ses médias, puis ouvrir la PR **depuis le compte qui est propriétaire ou mainteneur du dépôt de code** de la solution : c'est ce compte que la CI compare au dépôt.
 2. **Le formulaire** [vitamin-d.cc/proposer](https://vitamin-d.cc/proposer/), pour qui ne connaît pas GitHub. Les mêmes vérifications sont faites, et la PR est ouverte au nom de Vitamin D, en citant le proposant.
 
-Une PR ne touche que `solutions/`, `contributeurs/` et `medias/`. Le reste (scripts, schémas, CI) est l'outillage du catalogue : une modification de l'outillage se propose en ouvrant d'abord une issue.
+Une PR ne touche que `solutions/`, `contributeurs/` et `medias/`. Le reste (scripts, schémas, CI) est l'outillage du catalogue : l'outillage du dépôt ne se modifie pas par une proposition, ouvrir une issue pour en discuter. La CI refuse toute autre modification avec ce message ; seules les PR de Kevin en sont exemptées.
 
 ## La forme d'une fiche
 
@@ -43,7 +43,7 @@ liens:
 ```
 
 - `id` : minuscules, chiffres et tirets, égal au nom du fichier.
-- `forge` (`github`, `gitlab`, `codeberg` ou `autre`) et `identifiant` : le compte sur la forge. C'est lui qui prouve l'identité.
+- `forge` (`github`, `gitlab`, `codeberg` ou `autre`) et `identifiant` : le compte sur la forge. C'est lui qui prouve l'identité. Une PR vient toujours d'un compte GitHub : un contributeur dont la fiche dit `forge: gitlab` ou `codeberg` sera donc vérifié à la main (« à juger »).
 - `presentation` (140 caractères au plus) et `liens` sont facultatifs. Les liens sont en `https`.
 - **Aucune adresse e-mail** : le dépôt est public et son historique est permanent.
 
@@ -95,7 +95,7 @@ ajoutee_le: 2026-12-06
 | `auteurs` | oui | ids de fiches contributeurs existantes |
 | `licence` | oui | identifiant ou expression SPDX |
 | `code` | pour un logiciel | adresse `https` du dépôt de code |
-| `plateformes` | pour un logiciel | parmi `android`, `ios`, `linux`, `macos`, `windows`, `web`, `terminal` |
+| `plateformes` | pour un logiciel | parmi `android`, `ios`, `linux`, `macos`, `windows`, `web`, `terminal`, `ci` (intégration continue : une action GitHub, par exemple) |
 | `formats` | pour une œuvre | parmi `pdf`, `epub`, `html`, `video`, `audio`, `papier` |
 | `liens` | non | `telechargement`, `site`, `page`, `fdroid`, `play`, `dons`, tous en `https` |
 | `captures` | non | 5 images au plus, dans `medias/<id>/` |
@@ -113,17 +113,17 @@ Une œuvre remplace `plateformes` par `formats` ; son `code` est facultatif.
 
 À chaque PR, le workflow « Vérifier une proposition » relit la proposition avec les scripts de la branche principale (jamais ceux de la PR), puis publie son rapport en commentaire de la PR. Il vérifie :
 
-- **le périmètre** : seuls `solutions/`, `contributeurs/` et `medias/` sont modifiés, sans lien symbolique ;
+- **le périmètre** : seuls `solutions/`, `contributeurs/` et `medias/` sont modifiés, sans lien symbolique (« l'outillage du dépôt ne se modifie pas par une proposition : ouvrir une issue ») ;
 - **la forme** : YAML lisible, conforme au schéma, `id` égal au nom du fichier, auteurs qui ont leur fiche, médias présents et sous les plafonds ;
-- **la licence** : jugée selon les règles ci-dessus, puis lue sur le dépôt de code (GitHub, GitLab et Codeberg ; ailleurs, elle est « à juger ») ;
-- **l'identité** : l'auteur de la PR figure parmi les `auteurs` de la fiche et maintient le dépôt de code (il en est propriétaire, membre public de l'organisation propriétaire, ou il y a au moins un commit). Une fiche existante ne se modifie ou ne se retire que par l'un de ses auteurs, ou par Kevin ; une fiche contributeur, par son titulaire ou par Kevin ;
+- **la licence** : jugée selon les règles ci-dessus, puis lue sur le dépôt de code (GitHub, GitLab et Codeberg ; ailleurs, elle est « à juger »). Quand GitHub ne sait pas nommer la licence du dépôt (une double licence `MIT OR Apache-2.0`, par exemple), chaque licence de l'expression doit avoir son fichier à la racine du dépôt (`LICENSE-MIT`, `LICENSE-APACHE`, `COPYING`…), et ce fichier doit contenir le texte de la licence ; sinon elle est « à juger » ;
+- **l'identité** : l'auteur de la PR figure parmi les `auteurs` de la fiche et maintient le dépôt de code (il en est propriétaire, membre public de l'organisation propriétaire, ou il y a au moins un commit). Les autres auteurs listés n'ont rien confirmé : la fiche est « à juger » (co-auteur non confirmé). Une fiche existante ne se modifie ou ne se retire que par l'un de ses auteurs, ou par Kevin ; un auteur qu'elle ajoute est un co-auteur non confirmé, un auteur qu'elle retire (autre que l'auteur de la PR) est « à juger » ; si son adresse `code` change, l'auteur de la PR doit maintenir le nouveau dépôt. Une nouvelle fiche contributeur s'ouvre depuis le compte qu'elle déclare ; elle ne se modifie ensuite que par son titulaire ou par Kevin ;
 - **les liens** : en `https`, vers une adresse publique, et joignables.
 
 Chaque constat a l'un de trois statuts :
 
 - **conforme** : rien à faire ;
 - **refusé** : une règle n'est pas respectée (par exemple une licence NC, un champ manquant, une capture trop lourde). La CI est rouge et la PR ne peut pas être fusionnée : corriger, puis pousser un nouveau commit, le rapport se met à jour ;
-- **à juger** : la vérification automatique n'a pas pu conclure (forge sans API, œuvre sans dépôt, lien qui ne répond pas, forge injoignable). La CI reste verte ; Kevin vérifie à la main pendant la relecture.
+- **à juger** : la vérification automatique n'a pas pu conclure (forge sans API, œuvre sans dépôt, lien qui ne répond pas, forge injoignable). La CI reste verte ; Kevin vérifie à la main pendant la relecture. Sur la licence, « à juger » signifie une vérification humaine, pas un refus.
 
 La licence est relue à chaque construction du catalogue, chaque nuit : le badge « licence vérifiée » du site dit l'état au dernier relevé.
 
