@@ -102,6 +102,15 @@ export function clientForge(url, { fetch: chercher, jetons = {}, delaiMs = 8000 
     return echec('licence non lisible sur Codeberg');
   }
 
+  /** Noms des fichiers à la racine du dépôt (GitHub : API contents), pour reconnaître des fichiers de licence. */
+  async function fichiersRacine() {
+    if (type !== 'github') return echec(`fichiers du dépôt non lisibles sur ${forge}`);
+    const r = await lireDepot(`${api}/contents/`);
+    if (!r.ok) return r;
+    if (!Array.isArray(r.corps)) return echec('GitHub : réponse inattendue pour les fichiers du dépôt');
+    return ok(r.corps.filter((e) => e?.type === 'file' && typeof e.name === 'string').map((e) => e.name));
+  }
+
   async function proprietaire() {
     const r = await lireDepot(api);
     if (!r.ok) return r;
@@ -144,6 +153,7 @@ export function clientForge(url, { fetch: chercher, jetons = {}, delaiMs = 8000 
     depot,
     licence: type === 'autre' ? indisponible('licence') : licence,
     proprietaire: type === 'autre' ? indisponible('propriétaire') : proprietaire,
+    fichiersRacine: type === 'autre' ? indisponible('fichiers du dépôt') : fichiersRacine,
     estMainteneur:
       { github: estMainteneurGithub, gitlab: estProprietaire, codeberg: estProprietaire }[type] ??
       indisponible('liste des mainteneurs'),

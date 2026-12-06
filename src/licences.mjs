@@ -85,3 +85,70 @@ export function jugerLicence(spdx, nature) {
   if (refus.length > 0) return refuse(refus.map((j) => j.message).join(' ; '));
   return ok(jugements.map((j) => j.message).join(' ; '));
 }
+
+/** Forme SPDX actuelle : « GPL-3.0 » devient « GPL-3.0-only », « GPL-3.0+ » devient « GPL-3.0-or-later ». */
+export function moderniser(id) {
+  if (id.endsWith('+')) return `${id.slice(0, -1)}-or-later`;
+  return /^(?:A|L)?GPL-\d\.\d$/.test(id) ? `${id}-only` : id;
+}
+
+/** Famille d'une licence : sans suffixe -only ni -or-later. */
+export const famille = (id) => moderniser(id).replace(/-(?:only|or-later)$/, '');
+
+/**
+ * Fichiers de licence reconnaissables à la racine d'un dépôt, pour le repli quand la forge lit
+ * NOASSERTION (typiquement une double licence « MIT OR Apache-2.0 »).
+ *
+ * Un nom est lu sans casse, après retrait d'une extension de texte (.md, .markdown, .txt, .rst, .adoc).
+ * Il couvre une licence quand il s'écrit LICENSE, LICENCE ou COPYING suivi de « - », « . » ou « _ »
+ * et d'un suffixe (LICENSE-MIT, LICENSE.MIT, COPYING.LESSER), ou suffixe puis -LICENSE (MIT-LICENSE),
+ * et que ce suffixe est l'identifiant SPDX de la licence, celui de sa famille (sans -only ni -or-later),
+ * ou l'un des motifs connus ci-dessous :
+ *
+ * | Famille       | Motifs connus                                   |
+ * |---------------|-------------------------------------------------|
+ * | MIT           | mit                                             |
+ * | Apache-2.0    | apache, apache2, apache-2, apache2.0, asl, asl2 |
+ * | BSD-2-Clause  | bsd-2, bsd2                                     |
+ * | BSD-3-Clause  | bsd-3, bsd3                                     |
+ * | MPL-2.0       | mpl, mpl2, mpl-2                                |
+ * | GPL-2.0       | gpl2, gpl-2, gplv2                              |
+ * | GPL-3.0       | gpl, gpl3, gpl-3, gplv3                         |
+ * | LGPL-2.1      | lgpl2.1, lgplv2.1                               |
+ * | LGPL-3.0      | lgpl, lgpl3, lgpl-3, lgplv3, lesser             |
+ * | AGPL-3.0      | agpl, agpl3, agpl-3, agplv3                     |
+ * | ISC, Zlib     | isc, zlib                                       |
+ * | CC0-1.0       | cc0                                             |
+ *
+ * Noms seuls : COPYING couvre GPL-2.0 et GPL-3.0 (usage GNU) ; UNLICENSE couvre Unlicense.
+ * Un LICENSE sans suffixe ne couvre rien : il ne dit pas laquelle des licences il contient.
+ */
+const MOTIFS_FICHIER = {
+  MIT: ['mit'],
+  'Apache-2.0': ['apache', 'apache2', 'apache-2', 'apache2.0', 'asl', 'asl2'],
+  'BSD-2-Clause': ['bsd-2', 'bsd2'],
+  'BSD-3-Clause': ['bsd-3', 'bsd3'],
+  'MPL-2.0': ['mpl', 'mpl2', 'mpl-2'],
+  'GPL-2.0': ['gpl2', 'gpl-2', 'gplv2'],
+  'GPL-3.0': ['gpl', 'gpl3', 'gpl-3', 'gplv3'],
+  'LGPL-2.1': ['lgpl2.1', 'lgplv2.1'],
+  'LGPL-3.0': ['lgpl', 'lgpl3', 'lgpl-3', 'lgplv3', 'lesser'],
+  'AGPL-3.0': ['agpl', 'agpl3', 'agpl-3', 'agplv3'],
+  ISC: ['isc'],
+  Zlib: ['zlib'],
+  'CC0-1.0': ['cc0'],
+};
+const NOMS_SEULS = { copying: ['GPL-2.0', 'GPL-3.0'], unlicense: ['Unlicense'] };
+
+/** Premier nom de fichier qui couvre le terme SPDX (sans exception WITH), ou undefined. */
+export function fichierDeLicence(terme, noms) {
+  const fam = famille(terme);
+  const motifs = new Set([terme.toLowerCase(), fam.toLowerCase(), ...(MOTIFS_FICHIER[fam] ?? [])]);
+  return noms.find((nom) => {
+    const base = String(nom).toLowerCase().replace(/\.(?:md|markdown|txt|rst|adoc)$/, '');
+    if (base in NOMS_SEULS) return NOMS_SEULS[base].includes(fam);
+    const suffixe =
+      /^(?:license|licence|copying)[-._](.+)$/.exec(base)?.[1] ?? /^(.+)[-._](?:license|licence)$/.exec(base)?.[1];
+    return suffixe !== undefined && motifs.has(suffixe);
+  });
+}

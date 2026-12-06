@@ -22,7 +22,7 @@ const contributeurs = new Map([
 ]);
 
 function contexte({ forge = {}, ...reste } = {}) {
-  const client = { type: 'github', licence: async () => ok('MIT'), estMainteneur: async () => ok(true), ...forge };
+  const client = { type: 'github', licence: async () => ok('MIT'), estMainteneur: async () => ok(true), fichiersRacine: async () => ok([]), ...forge };
   const fabrique = vi.fn(() => client);
   return { contributeurs, contributeursAvant: contributeurs, forge: fabrique, verifierLiens: false, fetch: vi.fn(), resoudre: publique, dispatcher: dispatcheur, ...reste };
 }
@@ -86,6 +86,38 @@ describe('licence', () => {
     const [c] = await verifierSolution(fiche({ licence: 'Proprietary' }), ctx);
     expect(c.statut).toBe('refuse');
     expect(ctx.forge).not.toHaveBeenCalled();
+  });
+  describe('licence lue NOASSERTION : repli sur les fichiers à la racine', () => {
+    const double = (fichiers) => contexte({ forge: { licence: async () => ok(null), fichiersRacine: async () => fichiers } });
+    it('MIT OR Apache-2.0, LICENSE-MIT et LICENSE-APACHE : ok, fichiers nommés', async () => {
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['README.md', 'LICENSE-MIT', 'LICENSE-APACHE'])));
+      expect(c.statut).toBe('ok');
+      expect(c.message).toContain('LICENSE-MIT');
+      expect(c.message).toContain('LICENSE-APACHE');
+    });
+    it('un terme sans fichier : a_juger comme avant', async () => {
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(ok(['LICENSE-MIT', 'LICENSE'])));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('ne déclare aucune licence reconnaissable');
+    });
+    it('GPL-3.0-or-later et COPYING : ok', async () => {
+      const [c] = await verifierSolution(fiche({ licence: 'GPL-3.0-or-later' }), double(ok(['COPYING'])));
+      expect(c.statut).toBe('ok');
+    });
+    it('seulement un LICENSE ambigu : a_juger', async () => {
+      const [c] = await verifierSolution(fiche(), double(ok(['LICENSE'])));
+      expect(c.statut).toBe('a_juger');
+    });
+    it('racine illisible : a_juger, raison donnée', async () => {
+      const [c] = await verifierSolution(fiche({ licence: 'MIT OR Apache-2.0' }), double(echec('GitHub : HTTP 403')));
+      expect(c.statut).toBe('a_juger');
+      expect(c.message).toContain('GitHub : HTTP 403');
+    });
+    it('pas de repli quand la forge lit une licence', async () => {
+      const fichiersRacine = vi.fn(async () => ok([]));
+      await verifierSolution(fiche(), contexte({ forge: { fichiersRacine } }));
+      expect(fichiersRacine).not.toHaveBeenCalled();
+    });
   });
   it('œuvre sans code : a_juger', async () => {
     const f = fiche({ nature: 'oeuvre', licence: 'CC-BY-4.0', code: undefined, plateformes: undefined, formats: ['pdf'] });

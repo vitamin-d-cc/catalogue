@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
 import { Agent, fetch as fetchUndici } from 'undici';
 import { constat } from './constat.mjs';
-import { jugerLicence } from './licences.mjs';
+import { famille, fichierDeLicence, jugerLicence, moderniser } from './licences.mjs';
 
 const KEVIN = { forge: 'github', login: 'kdelfour' };
 const DELAI_LIEN_MS = 8000;
@@ -25,15 +25,6 @@ function estAuteur(ids, contributeurs, auteurPr) {
   });
 }
 
-/** Forme SPDX actuelle : « GPL-3.0 » devient « GPL-3.0-only », « GPL-3.0+ » devient « GPL-3.0-or-later ». */
-function moderniser(id) {
-  if (id.endsWith('+')) return `${id.slice(0, -1)}-or-later`;
-  return /^(?:A|L)?GPL-\d\.\d$/.test(id) ? `${id}-only` : id;
-}
-
-/** Famille d'une licence : sans suffixe -only ni -or-later. */
-const famille = (id) => moderniser(id).replace(/-(?:only|or-later)$/, '');
-
 /** Termes d'une expression SPDX (sans les opérateurs ni les exceptions). */
 const termes = (expression) =>
   expression.split(/\s+(?:AND|OR)\s+|[()]/).map((t) => t.trim().split(/\s+WITH\s+/)[0]).filter(Boolean);
@@ -45,12 +36,21 @@ async function verifierLicence(fiche, { forge }) {
   if (!fiche.code) {
     return constat(fichier, 'licence', 'a_juger', 'Aucun dépôt de code : à vérifier sur la page de l’œuvre.');
   }
-  const lue = await forge(fiche.code).licence();
+  const client = forge(fiche.code);
+  const lue = await client.licence();
   if (!lue.ok) {
     return constat(fichier, 'licence', 'a_juger', `Licence du dépôt non vérifiable : ${lue.raison}.`);
   }
   if (lue.valeur === null) {
-    return constat(fichier, 'licence', 'a_juger', `Le dépôt ne déclare aucune licence reconnaissable (déclarée ${fiche.licence}).`);
+    // NOASSERTION (souvent une double licence) : chaque terme déclaré doit avoir son fichier à la racine.
+    const racine = await client.fichiersRacine();
+    const trouves = racine.ok ? termes(fiche.licence).map((t) => fichierDeLicence(t, racine.valeur)) : [];
+    if (racine.ok && trouves.every(Boolean)) {
+      const noms = [...new Set(trouves)].join(', ');
+      return constat(fichier, 'licence', 'ok', `Licence confirmée par les fichiers du dépôt (${noms}). ${jugement.message}`);
+    }
+    const raison = racine.ok ? '' : ` Fichiers du dépôt non lisibles : ${racine.raison}.`;
+    return constat(fichier, 'licence', 'a_juger', `Le dépôt ne déclare aucune licence reconnaissable (déclarée ${fiche.licence}).${raison}`);
   }
   const lueModerne = moderniser(lue.valeur);
   if (termes(fiche.licence).some((t) => famille(t) === famille(lueModerne))) {

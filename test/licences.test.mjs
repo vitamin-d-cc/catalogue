@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jugerLicence } from '../src/licences.mjs';
+import { fichierDeLicence, jugerLicence } from '../src/licences.mjs';
 
 describe('jugerLicence, logiciel', () => {
   it.each(['MIT', 'Apache-2.0', 'GPL-3.0-or-later', 'AGPL-3.0-only', 'MPL-2.0'])(
@@ -90,5 +90,41 @@ describe('jugerLicence, cas limites', () => {
 
   it('refuse une nature inconnue', () => {
     expect(() => jugerLicence('MIT', 'autre')).toThrow();
+  });
+});
+
+describe('fichierDeLicence (repli NOASSERTION)', () => {
+  it.each([
+    ['MIT', 'LICENSE-MIT'],
+    ['MIT', 'LICENSE.MIT'],
+    ['MIT', 'license-mit.md'],
+    ['MIT', 'MIT-LICENSE.txt'],
+    ['MIT', 'LICENCE-MIT'],
+    ['Apache-2.0', 'LICENSE-APACHE'],
+    ['Apache-2.0', 'LICENSE-APACHE-2.0'],
+    ['Apache-2.0', 'LICENSE.apache2'],
+    ['Apache-2.0', 'LICENSE-APACHE.txt'],
+    ['BSD-3-Clause', 'LICENSE-BSD-3-Clause'],
+    ['MPL-2.0', 'LICENSE-MPL'],
+    ['GPL-3.0-or-later', 'COPYING'],
+    ['GPL-3.0-only', 'LICENSE-GPL'],
+    ['GPL-2.0-or-later', 'COPYING.md'],
+    ['LGPL-3.0-or-later', 'COPYING.LESSER'],
+    ['Unlicense', 'UNLICENSE'],
+  ])('%s reconnue dans %s', (terme, nom) => {
+    expect(fichierDeLicence(terme, ['README.md', nom])).toBe(nom);
+  });
+
+  it.each([
+    ['MIT', 'LICENSE'],
+    ['MIT', 'LICENSE.md'],
+    ['MIT', 'COPYING'],
+    ['MIT', 'LICENSE-MITX'],
+    ['Apache-2.0', 'LICENSE-MIT'],
+    ['GPL-3.0-only', 'COPYING.LESSER'],
+    ['GPL-3.0-only', 'LICENSE-AGPL'],
+    ['MIT', 'README.md'],
+  ])('%s non reconnue dans %s', (terme, nom) => {
+    expect(fichierDeLicence(terme, [nom])).toBeUndefined();
   });
 });
