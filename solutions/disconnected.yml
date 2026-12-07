@@ -1,0 +1,17 @@
+id: disconnected
+nom: Disconnected
+phrase: Le droit à la déconnexion, appliqué par le téléphone.
+description: |
+  Disconnected retient les notifications du travail pendant les temps de repos que le planning et le Code du travail garantissent : onze heures consécutives de repos quotidien (art. L3131-1) et trente-cinq heures de repos hebdomadaire (art. L3132-2). L’appli dit aussi lequel des deux s’applique, et rend les notifications retenues à la fin du repos.
+
+  Les astreintes passent avant le repos, et une règle périmée ne coupe rien. Tout reste sur le téléphone.
+categorie: applis
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+icone: icone.webp
+get: disconnected
+ajoutee_le: 2026-12-07

@@ -1,0 +1,26 @@
+id: arcane-craft
+nom: Arcane Craft
+phrase: Un action-RPG où chaque sort se forge, rune par rune.
+description: |
+  Dans Arcane Craft, la puissance ne se trouve pas : elle se forge.
+
+  Les runes se posent sur une grille de 3 × 3 : des éléments (Feu, Eau, Glace, Foudre, Terre), une forme (Trait ou Zone) et des modificateurs. Leur place compte : le centre amplifie, les coins atténuent. Les natures se mêlent et la magie répond : le chaud qui rencontre le froid fait fondre, la foudre court d’un ennemi à l’autre, la terre brise et étourdit.
+
+  Un monde de cinq régions et cent donjons labyrinthiques, avec leurs énigmes et leurs coffres cachés. Cinq gardiens ne cèdent pas à la force brute : il faut forger la réponse.
+
+  Hors ligne, sans publicité, sans achat. **En bêta** : le jeu change vite, des bugs restent, et une sauvegarde ne survit pas toujours à une mise à jour.
+categorie: jeux
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+captures:
+  - banniere.webp
+icone: icone.webp
+bon_a_savoir:
+  - sans-pub
+  - hors-ligne
+get: arcanes
+ajoutee_le: 2026-12-07

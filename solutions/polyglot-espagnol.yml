@@ -1,0 +1,29 @@
+id: polyglot-espagnol
+nom: Polyglot Espagnol
+phrase: L’espagnol par le rappel actif et des missions de la vie courante, jusqu’au niveau A2.
+description: |
+  Polyglot Espagnol accompagne de la toute première phrase jusqu’au niveau A2, en séances de 10, 15, 30 ou 60 minutes.
+
+  Chaque séance suit la méthode ALA : réactiver ce qui est su, découvrir peu de choses nouvelles, écouter, produire, puis accomplir une mission (commander, demander son chemin, se présenter…). Chaque mot ou tournure revient au bon moment, à l’écrit comme à l’oral, et une mission n’est validée que si elle réussit aussi dans une situation non répétée.
+
+  Le rythme est libre ; une absence ne crée aucune dette. L’atlas montre ce qui est reconnu, retrouvé et utilisable, compétence par compétence. Les labos travaillent l’écoute, l’oral, la mémoire ou les erreurs fréquentes.
+
+  L’écoute passe par la synthèse vocale du téléphone. La voix n’est jamais enregistrée ni analysée : à l’oral, on s’évalue soi-même.
+
+  **En bêta** : la méthode est un cadre de travail, pas une méthode validée scientifiquement, et les contenus sont en cours de relecture. Hors ligne, sans publicité, sans compte.
+categorie: pedagogie
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+captures:
+  - banniere.webp
+icone: icone.webp
+bon_a_savoir:
+  - sans-compte
+  - sans-pub
+  - hors-ligne
+get: polyglot-es
+ajoutee_le: 2026-12-07

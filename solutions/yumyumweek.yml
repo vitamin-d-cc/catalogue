@@ -1,0 +1,21 @@
+id: yumyumweek
+nom: YumYumWeek
+phrase: "« On mange quoi ce soir ? » devient un jeu de famille."
+description: |
+  Chaque semaine, YumYumWeek propose des plats adaptés à la famille, et chacun vote en swipant sur la tablette familiale. Un joker par personne et par semaine, pour le plat qu’on veut vraiment.
+
+  Le vote clos, l’appli compose un menu équilibré (poisson, légumineuses, légumes, viande rouge limitée), cale les restes les soirs où personne ne cuisine, calcule les quantités pour les adultes et les enfants, et range la liste de courses par rayon. En cuisine, elle guide pas à pas, minuteur compris.
+
+  La veille des courses, un rappel invite toute la famille à voter. Aucun serveur, aucun compte : les téléphones de la famille s’échangent les votes et les courses directement, chiffrés, sur le Wi-Fi de la maison.
+categorie: applis
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+icone: icone.webp
+bon_a_savoir:
+  - sans-compte
+get: yumyumweek
+ajoutee_le: 2026-12-07

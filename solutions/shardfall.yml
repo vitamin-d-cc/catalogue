@@ -1,0 +1,23 @@
+id: shardfall
+nom: Shardfall
+phrase: Un shoot spatial d’arcade, dans un espace profond peint et vivant.
+description: |
+  Un vaisseau, des champs d’astéroïdes, des vagues de soucoupes, et des bonus à ramasser pour tenir le plus longtemps possible. Le jeu d’arcade de toujours, dans une nébuleuse inspirée des images du télescope James Webb.
+
+  - Joystick et boutons tactiles, dash pour esquiver, combos pour faire grimper le score.
+  - Les Scouts arrivent à la vague 3, les Hunters à la vague 6. Bouclier, tir multiple et ralenti aident à tenir.
+  - Au détour d’une vague, des reliques de l’espace : trains de satellites, station spatiale, voiture à la dérive.
+
+  Les dix meilleurs scores restent sur le téléphone.
+categorie: jeux
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: MIT
+plateformes:
+  - android
+captures:
+  - banniere.webp
+icone: icone.webp
+get: shardfall
+ajoutee_le: 2026-12-07
