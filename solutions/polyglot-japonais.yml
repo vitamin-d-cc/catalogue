@@ -1,0 +1,29 @@
+id: polyglot-japonais
+nom: Polyglot Japonais
+phrase: "Le japonais pas à pas : parler, lire les kana, écrire, se débrouiller, jusqu’au niveau A2."
+description: |
+  Polyglot Japonais accompagne des premiers mots jusqu’au niveau A2, en séances de 10, 15, 30 ou 60 minutes.
+
+  Chaque séance suit la méthode ALA : réactiver ce qui est su, découvrir peu de choses nouvelles, écouter, produire, puis accomplir une mission (se présenter, commander, prendre le train…). L’écriture avance en parallèle : les hiragana, puis les katakana, puis des kanji choisis pour leur utilité, avec des furigana tant qu’il en faut. Le rōmaji est une aide temporaire, à retirer quand on veut.
+
+  Le rythme est libre ; une absence ne crée aucune dette. L’atlas montre ce qui est reconnu, retrouvé et utilisable, compétence par compétence, kana et kanji compris.
+
+  L’écoute passe par la synthèse vocale japonaise du téléphone. La voix n’est jamais enregistrée ni analysée : à l’oral, on s’évalue soi-même.
+
+  La méthode est un cadre de travail, pas une méthode validée scientifiquement, et les contenus sont en cours de relecture. Hors ligne, sans publicité, sans compte.
+categorie: pedagogie
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+captures:
+  - banniere.webp
+icone: icone.webp
+bon_a_savoir:
+  - sans-compte
+  - sans-pub
+  - hors-ligne
+get: polyglot-ja
+ajoutee_le: 2026-12-07

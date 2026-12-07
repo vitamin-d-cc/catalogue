@@ -1,0 +1,19 @@
+id: baladeur
+nom: Baladeur
+phrase: Un baladeur cassette du début des années 90, dans le téléphone.
+description: |
+  Tenu en paysage, le téléphone devient un baladeur cassette : touches mécaniques sur la tranche, cassette dont les moyeux tournent derrière la trappe, compteur à rouleaux, molette de volume, et le son d’une bande (timbre, pleurage, souffle, moteur, clics).
+
+  Chaque album du dossier choisi devient une cassette du rack. Une cassette vierge permet d’enregistrer au micro, et la radio se range dans un étui.
+categorie: jeux
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+captures:
+  - banniere.webp
+icone: icone.webp
+get: baladeur
+ajoutee_le: 2026-12-07
