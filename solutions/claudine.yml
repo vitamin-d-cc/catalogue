@@ -24,4 +24,7 @@ plateformes:
   - macos
   - windows
   - terminal
+captures:
+  - apercu.webp
+  - missions.webp
 ajoutee_le: 2026-12-06

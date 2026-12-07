@@ -12,6 +12,9 @@ auteurs:
 licence: GPL-3.0-or-later
 plateformes:
   - android
+captures:
+  - illustration.webp
+  - accueil.webp
 icone: icone.webp
 get: disconnected
 ajoutee_le: 2026-12-07
