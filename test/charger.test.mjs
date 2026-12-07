@@ -31,6 +31,18 @@ describe('chargerDepot', () => {
     expect(depot.constats).toEqual([]);
   });
 
+  it('un logiciel sans code mais avec get est valide', async () => {
+    const racine = await copieDepot('valide');
+    await ecrire(racine, 'solutions/exemple.yml', await solutionValide(racine, (t) => t.replace(/^code: .*$/m, 'get: exemple')));
+    expect(refus(await chargerDepot(racine))).toEqual([]);
+  });
+
+  it('un logiciel sans code ni get est refusé', async () => {
+    const racine = await copieDepot('valide');
+    await ecrire(racine, 'solutions/exemple.yml', await solutionValide(racine, (t) => t.replace(/^code: .*\n/m, '')));
+    expect(refus(await chargerDepot(racine)).map((c) => c.fichier)).toContain('solutions/exemple.yml');
+  });
+
   it('un YAML malformé devient un constat', async () => {
     const depot = await chargerDepot(fixture('defaut'));
     const c = depot.constats.find((x) => x.regle === 'yaml');

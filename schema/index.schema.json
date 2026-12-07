@@ -344,8 +344,19 @@
             },
             "then": {
               "required": [
-                "code",
                 "plateformes"
+              ],
+              "anyOf": [
+                {
+                  "required": [
+                    "code"
+                  ]
+                },
+                {
+                  "required": [
+                    "get"
+                  ]
+                }
               ],
               "not": {
                 "required": [
