@@ -68,6 +68,14 @@ async function verifierLicence(fiche, { forge }) {
   const fichier = fichierDe(fiche);
   const jugement = jugerLicence(fiche.licence, fiche.nature);
   if (jugement.statut === 'refuse') return constat(fichier, 'licence', 'refuse', jugement.message);
+  if (!fiche.code && fiche.get) {
+    return constat(
+      fichier,
+      'licence',
+      'a_juger',
+      `Code non public : appli Android publiée par Vitamin D (projet ${fiche.get}), licence déclarée sans dépôt pour la confirmer.`,
+    );
+  }
   if (!fiche.code) {
     return constat(fichier, 'licence', 'a_juger', 'Aucun dépôt de code : à vérifier sur la page de l’œuvre.');
   }
@@ -114,8 +122,11 @@ async function verifierIdentiteNouvelle(fiche, { contributeurs, auteurPr, forge 
     return constat(fichier, 'identite', 'a_juger', 'La PR n’est pas ouverte par un auteur de la fiche.');
   }
   const raisons = [];
-  if (!fiche.code) raisons.push('Aucun dépôt de code : mainteneur non vérifiable.');
-  else {
+  const publieeParKevin = !fiche.code && fiche.get && estKevin(auteurPr);
+  // Une appli de get sans dépôt public : Kevin la publie, il n'y a pas de mainteneur à interroger.
+  if (!fiche.code) {
+    if (!publieeParKevin) raisons.push('Aucun dépôt de code : mainteneur non vérifiable.');
+  } else {
     const raison = await raisonNonMainteneur(fiche.code, auteurPr, forge);
     if (raison) raisons.push(raison);
   }
@@ -126,7 +137,8 @@ async function verifierIdentiteNouvelle(fiche, { contributeurs, auteurPr, forge 
     }
   }
   if (raisons.length > 0) return constat(fichier, 'identite', 'a_juger', raisons.join(' '));
-  return constat(fichier, 'identite', 'ok', `${auteurPr.login} est auteur de la fiche et mainteneur du dépôt.`);
+  const role = publieeParKevin ? 'distribue l’appli pour Vitamin D' : 'mainteneur du dépôt';
+  return constat(fichier, 'identite', 'ok', `${auteurPr.login} est auteur de la fiche et ${role}.`);
 }
 
 /**
@@ -288,11 +300,21 @@ async function verifierLiens(fiche, contexte) {
 }
 
 /**
- * Vérifie une fiche : licence, identité de l'auteur de la PR, liens.
+ * Vérifie une fiche : licence, champ get (réservé à Kevin), identité de l'auteur de la PR, liens.
  * Ne lève pas pour une forge ou un lien injoignable : le constat est « à juger ».
  */
 export async function verifierSolution(fiche, contexte) {
   const constats = [await verifierLicence(fiche, contexte)];
+  // Une fiche sans code public n'existe que par Kevin : ni ajouter ou changer get, ni retirer code.
+  if (contexte.auteurPr && !estKevin(contexte.auteurPr)) {
+    const refusGet = (message) => constats.push(constat(fichierDe(fiche), 'get', 'refuse', message));
+    if (fiche.get && fiche.get !== contexte.avant?.get) {
+      refusGet(`Le champ get (${fiche.get}) est réservé aux applis que Vitamin D distribue : seul Kevin l’ajoute ou le change.`);
+    }
+    if (contexte.avant?.code && !fiche.code) {
+      refusGet('Le dépôt de code ne se retire pas d’une fiche : seul Kevin le fait, pour une appli que Vitamin D distribue.');
+    }
+  }
   if (contexte.auteurPr) {
     constats.push(
       contexte.avant

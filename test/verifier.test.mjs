@@ -160,6 +160,68 @@ describe('licence', () => {
   });
 });
 
+describe('appli de get sans code public', () => {
+  const appli = (extra = {}) => {
+    const { code, ...reste } = fiche({ auteurs: ['kdelfour'], licence: 'GPL-3.0-or-later', get: 'exemple', plateformes: ['android'], ...extra });
+    return reste;
+  };
+  const pr = (login, extra = {}) => contexte({ auteurPr: { forge: 'github', login }, ...extra });
+
+  it('licence : a_juger, sans appeler la forge, et le message nomme get', async () => {
+    const ctx = contexte();
+    const [c] = await verifierSolution(appli(), ctx);
+    expect(c).toMatchObject({ regle: 'licence', statut: 'a_juger' });
+    expect(c.message).toMatch(/Code non public/);
+    expect(c.message).toMatch(/projet exemple/);
+    expect(c.message).not.toMatch(/get\.vitamin-d\.cc/);
+    expect(ctx.forge).not.toHaveBeenCalled();
+  });
+  it('licence refusée : refuse quand même', async () => {
+    const [c] = await verifierSolution(appli({ licence: 'CC-BY-NC-4.0' }), contexte());
+    expect(c.statut).toBe('refuse');
+  });
+  it('kdelfour ouvre la PR : identité ok, aucun refus get', async () => {
+    const constats = await verifierSolution(appli(), pr('kdelfour'));
+    expect(regle(constats, 'identite')[0].statut).toBe('ok');
+    expect(regle(constats, 'identite')[0].message).toMatch(/distribue l’appli pour Vitamin D/);
+    expect(regle(constats, 'get')).toEqual([]);
+  });
+  it('un tiers ajoute get : refuse', async () => {
+    const constats = await verifierSolution(fiche({ get: 'shardfall' }), pr('Alice'));
+    expect(regle(constats, 'get')[0]).toMatchObject({ statut: 'refuse', fichier: 'solutions/exemple.yml' });
+  });
+  it('un tiers sans code avec get : identité a_juger, get refusé', async () => {
+    const constats = await verifierSolution(appli({ auteurs: ['alice'] }), pr('Alice'));
+    expect(regle(constats, 'identite')[0].statut).toBe('a_juger');
+    expect(regle(constats, 'get')[0].statut).toBe('refuse');
+  });
+  it('un tiers change get : refuse', async () => {
+    const avant = fiche({ get: 'exemple' });
+    const constats = await verifierSolution(fiche({ get: 'autre' }), pr('Alice', { avant }));
+    expect(regle(constats, 'get')[0].statut).toBe('refuse');
+  });
+  it('un auteur retire code d’une fiche qui garde get : refuse', async () => {
+    const avant = fiche({ get: 'exemple' });
+    const { code, ...sansCode } = avant;
+    const constats = await verifierSolution(sansCode, pr('Alice', { avant }));
+    expect(regle(constats, 'get').map((c) => c.statut)).toEqual(['refuse']);
+    expect(regle(constats, 'get')[0].message).toMatch(/dépôt de code ne se retire pas/);
+  });
+  it('kdelfour retire code d’une fiche de get : pas de refus', async () => {
+    const avant = fiche({ auteurs: ['kdelfour'], get: 'exemple' });
+    const { code, ...sansCode } = avant;
+    expect(regle(await verifierSolution(sansCode, pr('kdelfour', { avant })), 'get')).toEqual([]);
+  });
+  it('un auteur modifie sa fiche sans toucher à get : pas de refus get', async () => {
+    const avant = fiche({ get: 'exemple' });
+    const constats = await verifierSolution(fiche({ get: 'exemple', phrase: 'q' }), pr('Alice', { avant }));
+    expect(regle(constats, 'get')).toEqual([]);
+  });
+  it('sans auteurPr (construction de l’index) : aucun constat get', async () => {
+    expect(regle(await verifierSolution(fiche({ get: 'x' }), contexte()), 'get')).toEqual([]);
+  });
+});
+
 describe('identité, nouvelle fiche', () => {
   const pr = (login, forge = 'github') => ({ auteurPr: { forge, login } });
   const identite = async (f, ctx) => regle(await verifierSolution(f, ctx), 'identite');
