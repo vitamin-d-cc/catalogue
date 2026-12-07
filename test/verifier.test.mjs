@@ -183,7 +183,7 @@ describe('appli de get sans code public', () => {
   it('kdelfour ouvre la PR : identité ok, aucun refus get', async () => {
     const constats = await verifierSolution(appli(), pr('kdelfour'));
     expect(regle(constats, 'identite')[0].statut).toBe('ok');
-    expect(regle(constats, 'identite')[0].message).toMatch(/publie l’appli sur get/);
+    expect(regle(constats, 'identite')[0].message).toMatch(/distribue l’appli pour Vitamin D/);
     expect(regle(constats, 'get')).toEqual([]);
   });
   it('un tiers ajoute get : refuse', async () => {
@@ -199,6 +199,18 @@ describe('appli de get sans code public', () => {
     const avant = fiche({ get: 'exemple' });
     const constats = await verifierSolution(fiche({ get: 'autre' }), pr('Alice', { avant }));
     expect(regle(constats, 'get')[0].statut).toBe('refuse');
+  });
+  it('un auteur retire code d’une fiche qui garde get : refuse', async () => {
+    const avant = fiche({ get: 'exemple' });
+    const { code, ...sansCode } = avant;
+    const constats = await verifierSolution(sansCode, pr('Alice', { avant }));
+    expect(regle(constats, 'get').map((c) => c.statut)).toEqual(['refuse']);
+    expect(regle(constats, 'get')[0].message).toMatch(/dépôt de code ne se retire pas/);
+  });
+  it('kdelfour retire code d’une fiche de get : pas de refus', async () => {
+    const avant = fiche({ auteurs: ['kdelfour'], get: 'exemple' });
+    const { code, ...sansCode } = avant;
+    expect(regle(await verifierSolution(sansCode, pr('kdelfour', { avant })), 'get')).toEqual([]);
   });
   it('un auteur modifie sa fiche sans toucher à get : pas de refus get', async () => {
     const avant = fiche({ get: 'exemple' });

@@ -137,7 +137,7 @@ async function verifierIdentiteNouvelle(fiche, { contributeurs, auteurPr, forge 
     }
   }
   if (raisons.length > 0) return constat(fichier, 'identite', 'a_juger', raisons.join(' '));
-  const role = publieeParKevin ? 'publie l’appli sur get.vitamin-d.cc' : 'mainteneur du dépôt';
+  const role = publieeParKevin ? 'distribue l’appli pour Vitamin D' : 'mainteneur du dépôt';
   return constat(fichier, 'identite', 'ok', `${auteurPr.login} est auteur de la fiche et ${role}.`);
 }
 
@@ -305,16 +305,15 @@ async function verifierLiens(fiche, contexte) {
  */
 export async function verifierSolution(fiche, contexte) {
   const constats = [await verifierLicence(fiche, contexte)];
-  const getAjoute = fiche.get && fiche.get !== contexte.avant?.get;
-  if (contexte.auteurPr && getAjoute && !estKevin(contexte.auteurPr)) {
-    constats.push(
-      constat(
-        fichierDe(fiche),
-        'get',
-        'refuse',
-        `Seul Vitamin D publie sur get.vitamin-d.cc : le champ get (${fiche.get}) est réservé à ses fiches.`,
-      ),
-    );
+  // Une fiche sans code public n'existe que par Kevin : ni ajouter ou changer get, ni retirer code.
+  if (contexte.auteurPr && !estKevin(contexte.auteurPr)) {
+    const refusGet = (message) => constats.push(constat(fichierDe(fiche), 'get', 'refuse', message));
+    if (fiche.get && fiche.get !== contexte.avant?.get) {
+      refusGet(`Le champ get (${fiche.get}) est réservé aux applis que Vitamin D distribue : seul Kevin l’ajoute ou le change.`);
+    }
+    if (contexte.avant?.code && !fiche.code) {
+      refusGet('Le dépôt de code ne se retire pas d’une fiche : seul Kevin le fait, pour une appli que Vitamin D distribue.');
+    }
   }
   if (contexte.auteurPr) {
     constats.push(

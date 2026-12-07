@@ -12,7 +12,7 @@ Kevin Delfour en est le premier contributeur ; n'importe qui peut proposer une s
 - **Œuvres** (livres, contenus pédagogiques non logiciels, graphismes) : CC0, CC BY ou CC BY-SA. Les clauses NC (pas d'usage commercial) et ND (pas de modification) sont refusées.
 - **Gratuit** : utilisable en entier sans payer. Un lien « soutenir l'auteur » (dons) est permis ; aucune fonction derrière un paiement.
 - **Code source public** et accessible, sur n'importe quelle forge (GitHub, GitLab, Codeberg, forge personnelle). Pour une œuvre (livre, contenu pédagogique), le dépôt de code est facultatif : la licence est déclarée et vérifiée par Kevin sur la page de l'œuvre.
-- **Exception : les applis Android que Vitamin D publie sur [get.vitamin-d.cc](https://get.vitamin-d.cc/).** Leur code peut rester privé. Leur fiche nomme le projet de get dans `get` au lieu de donner `code`, et leur licence est déclarée sans dépôt public pour la confirmer : elle reste « à juger », et le site l'affiche « code non public ». Seul Kevin ajoute ou change le champ `get`.
+- **Exception : les applis Android que Vitamin D distribue elle-même.** Leur code peut rester privé. Leur fiche nomme l'appli dans `get` au lieu de donner `code`, et leur licence est déclarée sans dépôt public pour la confirmer : elle reste « à juger », et le site l'affiche « code non public ». Seul Kevin ajoute ou change le champ `get`, ou retire `code` d'une fiche.
 - **Seul l'auteur ou un mainteneur propose et modifie la fiche d'une solution.** Un tiers ne propose pas le projet d'un autre.
 - Kevin décide en dernier ressort, et motive un refus.
 
@@ -103,7 +103,7 @@ ajoutee_le: 2026-12-06
 | `icone` | non | une image dans `medias/<id>/` |
 | `bon_a_savoir` | non | parmi `sans-compte`, `sans-pub`, `hors-ligne`, `sans-traceur`, `accessible` |
 | `version` | non | la version actuelle, entre guillemets |
-| `get` | non | le projet sur get.vitamin-d.cc ; réservé aux fiches de Kevin, il remplace `code` quand le dépôt est privé |
+| `get` | non | l'identifiant d'une appli que Vitamin D distribue ; réservé à Kevin, il remplace `code` quand le dépôt est privé |
 | `ajoutee_le` | oui | date d'ajout, `AAAA-MM-JJ` |
 
 Une œuvre remplace `plateformes` par `formats` ; son `code` est facultatif.
@@ -118,7 +118,7 @@ Une œuvre remplace `plateformes` par `formats` ; son `code` est facultatif.
 - **la forme** : YAML lisible, conforme au schéma, `id` égal au nom du fichier, auteurs qui ont leur fiche, médias présents et sous les plafonds ;
 - **la licence** : jugée selon les règles ci-dessus, puis lue sur le dépôt de code (GitHub, GitLab et Codeberg ; ailleurs, elle est « à juger »). Quand GitHub ne sait pas nommer la licence du dépôt (une double licence `MIT OR Apache-2.0`, par exemple), chaque licence de l'expression doit avoir son fichier à la racine du dépôt (`LICENSE-MIT`, `LICENSE-APACHE`, `COPYING`…), et ce fichier doit contenir le texte de la licence ; sinon elle est « à juger » ;
 - **l'identité** : l'auteur de la PR figure parmi les `auteurs` de la fiche et maintient le dépôt de code (il en est propriétaire, membre public de l'organisation propriétaire, ou il y a au moins un commit). Les autres auteurs listés n'ont rien confirmé : la fiche est « à juger » (co-auteur non confirmé). Une fiche existante ne se modifie ou ne se retire que par l'un de ses auteurs, ou par Kevin ; un auteur qu'elle ajoute est un co-auteur non confirmé, un auteur qu'elle retire (autre que l'auteur de la PR) est « à juger » ; si son adresse `code` change, l'auteur de la PR doit maintenir le nouveau dépôt. Une nouvelle fiche contributeur s'ouvre depuis le compte qu'elle déclare ; elle ne se modifie ensuite que par son titulaire ou par Kevin ;
-- **le champ `get`** : seul Kevin l'ajoute ou le change ; d'un autre compte, il est refusé ;
+- **le champ `get`** : seul Kevin l'ajoute ou le change, ou retire `code` d'une fiche ; d'un autre compte, c'est refusé ;
 - **les liens** : en `https`, vers une adresse publique, et joignables.
 
 Chaque constat a l'un de trois statuts :
