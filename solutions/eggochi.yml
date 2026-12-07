@@ -1,0 +1,21 @@
+id: eggochi
+nom: Eggochi
+phrase: Un œuf, trois boutons et l’écran LCD d’un jouet de 1996.
+description: |
+  Le téléphone devient un petit objet de poche de 1996 : un écran à cristaux liquides de 32 × 16 points, ses huit icônes, trois boutons. Un œuf éclot, et l’animal grandit selon les soins qu’il reçoit.
+
+  Le nourrir, jouer avec lui, le soigner, nettoyer, éteindre la lumière quand il dort, le gronder quand il fait un caprice : les oublis comptent, ils décident de l’adulte qu’il deviendra. Il vit en temps réel, même appli fermée.
+
+  Deux rythmes : 1996, celui du jouet d’origine, ou Journée de travail, où il tient une journée sans soins et où aucun rappel ne sonne la nuit.
+categorie: jeux
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+captures:
+  - banniere.webp
+icone: icone.webp
+get: petd
+ajoutee_le: 2026-12-07
