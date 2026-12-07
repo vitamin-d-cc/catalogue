@@ -1,0 +1,27 @@
+id: gambit
+nom: Gambit
+phrase: Les échecs, de la première leçon au Tournoi des Candidats.
+description: |
+  Gambit apprend les échecs dans l’ambiance feutrée des clubs des années soixante : bois verni, pendules mécaniques et parties au long cours.
+
+  - **Apprendre** : trente-quatre leçons interactives, de la marche des pièces et de la notation aux mats élémentaires, aux tactiques, au milieu de partie et aux finales. Chaque notion est montrée, pièces en mouvement, puis rejouée.
+  - **S’entraîner** : des centaines de problèmes vérifiés par le moteur, avec un classement qui suit les progrès ; une trentaine d’ouvertures, du Gambit Dame à la Sicilienne.
+  - **Jouer** : dix niveaux contre l’ordinateur, avec un coach qui commente chaque coup et laisse rejouer les erreurs, puis le Circuit : dix adversaires, du club du lycée au Tournoi des Candidats. Après chaque partie, l’analyse montre les meilleurs coups et les moments clés.
+
+  Hors ligne, sans publicité, sans compte. Rien ne quitte le téléphone.
+categorie: pedagogie
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+captures:
+  - banniere.webp
+icone: icone.webp
+bon_a_savoir:
+  - sans-compte
+  - sans-pub
+  - hors-ligne
+get: gambit
+ajoutee_le: 2026-12-07

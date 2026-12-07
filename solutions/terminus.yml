@@ -1,0 +1,24 @@
+id: terminus
+nom: TERMinus
+phrase: Les trains de la ligne 32 Bourg-en-Bresse ⇄ Lyon, en temps réel.
+description: |
+  Les prochains trains d’une gare, dans les deux sens, avec leur retard ou leur suppression en temps réel. Un train s’ouvre d’une touche sur son parcours complet, arrêt par arrêt.
+
+  - Un train épinglé, celui de chaque matin, prévient quand il est confirmé, puis dès qu’il prend du retard ou qu’il est supprimé.
+  - Les perturbations de la ligne (grèves, incidents) n’arrivent que si elles touchent les gares ou les trains suivis.
+
+  Tout se passe sur le téléphone, sans compte ni serveur. Données SNCF via transport.data.gouv.fr (licence ODbL) ; application non affiliée à la SNCF.
+categorie: applis
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+captures:
+  - banniere.webp
+icone: icone.webp
+bon_a_savoir:
+  - sans-compte
+get: terminus
+ajoutee_le: 2026-12-07
