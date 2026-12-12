@@ -1,0 +1,31 @@
+id: tag-hunter
+nom: Tag Hunter
+phrase: Repérer, localiser et faire sonner un traceur Bluetooth posé sur vous.
+description: |
+  Tag Hunter cherche les traceurs Bluetooth qui pourraient vous suivre à votre insu : Find Hub (Google), AirTag et accessoires Find My (Apple), tags au protocole DULT, Samsung SmartTag, Tile, Chipolo, Pebblebee et iTag. Pour chacun, il dit s’il est **séparé de son propriétaire**, estime sa distance et peut le faire sonner.
+
+  - **Auto-sonnerie**, écran éteint compris : tout traceur séparé qui passe à moins de 2 m sonne, un à la fois. Vos propres tags s’ignorent d’un appui long.
+  - **Radar chaud/froid** pour retrouver le tag, qui reste accroché quand son adresse change.
+  - **Historique** : un même traceur revu à plus de 200 m d’écart est signalé. Export CSV et GeoJSON, pour appuyer une plainte.
+
+  Anti-pistage uniquement : en cas de danger, appelez le 17. Tout reste sur le téléphone, sans compte ni réseau.
+categorie: applis
+nature: logiciel
+auteurs:
+  - kdelfour
+licence: GPL-3.0-or-later
+plateformes:
+  - android
+captures:
+  - scan.webp
+  - auto-sonnerie.webp
+  - radar.webp
+  - historique.webp
+icone: icone.webp
+bon_a_savoir:
+  - sans-compte
+  - sans-pub
+  - hors-ligne
+  - sans-traceur
+get: tag-hunter
+ajoutee_le: 2026-12-12
